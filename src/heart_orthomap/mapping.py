@@ -31,6 +31,12 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+def _graph_sha256(edges):
+    keys = ["source_id", "target_id", "source_degree", "target_degree"]
+    table = edges[keys].sort_values(keys[:2]).to_csv(index=False, sep="\t", lineterminator="\n")
+    return hashlib.sha256(table.encode()).hexdigest()
+
+
 def _selected(series):
     values = series.astype(str).str.lower()
     if not values.isin(["true", "false", "1", "0"]).all():

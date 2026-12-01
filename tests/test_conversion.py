@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from heart_orthomap import MappingTable, convert_anndata, expression_similarity_scores, load_mapping
+from heart_orthomap import MappingTable, convert_anndata, expression_similarity_scores, load_mapping, mapping_coverage
 
 
 def fixture():
@@ -25,6 +25,12 @@ def fixture():
     data.layers["lognorm"] = data.X.astype(float).copy()
     data.obsm["X_umap"] = np.array([[0., 1.], [2., 3.]])
     return data, table
+
+
+def nucleotide_fixture():
+    return pd.DataFrame({"source_id": ["m1", "m2"], "target_id": ["h1", "h1"],
+                         "nucleotide_identity_pct": [80, 98], "source_aligned_fraction": [1, .2],
+                         "target_aligned_fraction": [.9, 1]})
 
 
 class ConversionTests(unittest.TestCase):
@@ -101,6 +107,72 @@ class ConversionTests(unittest.TestCase):
         result = convert_anndata(data, table, strategy="highest_total_expression", source_ambiguity="drop")
         np.testing.assert_array_equal(result.adata.X.toarray(), [[2, 4], [3, 5]])
         self.assertEqual(result.report["aggregated_human_features"], 0)
+
+    def test_context_selects_one_projection_applied_to_all_cells(self):
+        data, table = fixture()
+        data.layers["counts"] = sparse.csr_matrix([[6, 2, 4, 8, 16], [2, 10, 5, 7, 11]])
+        result = convert_anndata(data, table, strategy="highest_total_expression", source_ambiguity="drop",
+                                 expression_context=("stage", "E11.5"))
+        self.assertEqual(result.adata.obs_names.tolist(), data.obs_names.tolist())
+        np.testing.assert_array_equal(result.adata.X.toarray(), [[6, 4], [2, 5]])
+        self.assertEqual(result.report["expression_context"]["cells"], 1)
+        with self.assertRaisesRegex(ValueError, "No cells"):
+            convert_anndata(data, table, strategy="highest_total_expression", expression_context=("stage", "E9"))
+
+    def test_nucleotide_is_independent_and_alignment_coverage_matters(self):
+        data, table = fixture()
+        scores = nucleotide_fixture()
+        kwargs = dict(strategy="best_nucleotide", source_ambiguity="drop", nucleotide_provenance="test CDS alignments")
+        result = convert_anndata(data, table, nucleotide_scores=scores, **kwargs)
+        np.testing.assert_array_equal(result.adata.X.toarray(), [[1, 4], [2, 5]])
+        self.assertIn("nucleotide_scores_sha256", result.report)
+        self.assertEqual(result.report["nucleotide_score_provenance"]["scored_pairs"], 2)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "mapped.h5ad"
+            result.adata.write_h5ad(path)
+            self.assertEqual(ad.read_h5ad(path).uns["heart_orthomap"]["nucleotide_scores_sha256"],
+                             result.report["nucleotide_scores_sha256"])
+        with self.assertRaisesRegex(ValueError, "Missing comparison scores"):
+            convert_anndata(data, table, nucleotide_scores=scores.iloc[:1], **kwargs)
+        with self.assertRaisesRegex(ValueError, "explicit nucleotide scores"):
+            convert_anndata(data, table, **kwargs)
+
+    def test_invalid_nucleotide_schema(self):
+        data, table = fixture()
+        scores = nucleotide_fixture()
+        for invalid in (scores.assign(source_aligned_fraction=100), scores.assign(nucleotide_identity_pct=np.nan),
+                        scores.assign(source_aligned_fraction=True), scores.assign(nucleotide_identity_pct=80+7j),
+                        scores.assign(target_id="not_in_mapping"), pd.concat([scores, scores])):
+            with self.assertRaises(ValueError):
+                convert_anndata(data, table, strategy="best_nucleotide", nucleotide_scores=invalid,
+                                nucleotide_provenance="test CDS alignments", source_ambiguity="drop")
+
+    def test_coverage_has_unique_gene_denominators_and_distinct_scopes(self):
+        data, table = fixture()
+        result = convert_anndata(data, table, strategy="sum", source_ambiguity="drop")
+        coverage = mapping_coverage(table, result).set_index(["perspective", "scope", "mapping_class"])
+        self.assertEqual(coverage.loc[("human", "candidate_graph", "Many2One"), "genes"], 2)
+        self.assertEqual(coverage.loc[("mouse", "candidate_graph", "One2Many"), "genes"], 1)
+        self.assertEqual(coverage.loc[("human", "realized_projection", "One2Many"), "genes"], 1)
+        self.assertEqual(coverage.loc[("human", "realized_projection", "One2One"), "denominator_genes"], 2)
+        np.testing.assert_allclose(coverage.fraction.groupby(level=[0, 1]).sum(), 1)
+
+    def test_coverage_rejects_unrelated_graph_with_the_same_gene_ids(self):
+        data, table = fixture()
+        result = convert_anndata(data, table, strategy="sum", source_ambiguity="drop")
+        changed = table.edges.assign(target_id=table.edges.target_id.replace({"h1": "h2", "h2": "h1"}),
+                                     target_symbol=table.edges.target_symbol.replace({"H1": "H2", "H2": "H1"}))
+        with self.assertRaisesRegex(ValueError, "mapping graph"):
+            mapping_coverage(MappingTable(changed, "mouse"), result)
+
+    def test_expression_context_does_not_coerce_non_string_labels(self):
+        data, table = fixture()
+        data.obs["context"] = ["1", 1]
+        data.layers["counts"] = sparse.csr_matrix([[6, 2, 4, 8, 16], [2, 10, 5, 7, 11]])
+        result = convert_anndata(data, table, strategy="highest_total_expression", source_ambiguity="drop",
+                                 expression_context=("context", "1"))
+        self.assertEqual(result.report["expression_context"]["cells"], 1)
+        np.testing.assert_array_equal(result.adata.X.toarray(), [[6, 4], [2, 5]])
 
     def test_missing_or_tied_scores_not_arbitrarily_resolved(self):
         data, table = fixture()

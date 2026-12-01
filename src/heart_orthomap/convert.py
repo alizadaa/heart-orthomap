@@ -9,7 +9,12 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from .mapping import MappingTable, _canonical
+from .mapping import MappingTable, _canonical, _graph_sha256
+
+STRATEGIES = ("one2one", "sum", "best_sequence", "best_expression",
+              "highest_total_expression", "best_nucleotide")
+PAIR = ["source_id", "target_id"]
+NUCLEOTIDE_COLUMNS = ["nucleotide_identity_pct", "source_aligned_fraction", "target_aligned_fraction"]
 
 
 @dataclass
@@ -57,19 +62,52 @@ def _resolve_symbols(edges):
     return candidates
 
 
+def _nucleotide_scores(scores, edges):
+    columns = PAIR + NUCLEOTIDE_COLUMNS
+    if not set(columns).issubset(scores.columns):
+        raise ValueError("Missing nucleotide score columns: " + ", ".join(columns))
+    scores = scores[columns].copy()
+    if scores.empty or scores[PAIR].isna().any().any() or scores.duplicated(PAIR).any():
+        raise ValueError("Nucleotide scores need nonempty unique source_id/target_id pairs")
+    if not pd.MultiIndex.from_frame(scores[PAIR]).isin(pd.MultiIndex.from_frame(edges[PAIR])).all():
+        raise ValueError("Nucleotide scores contain stable-ID pairs outside the selected mapping")
+    for name, limit in zip(NUCLEOTIDE_COLUMNS, (100, 1, 1)):
+        if any(isinstance(v, (bool, np.bool_)) for v in scores[name]):
+            raise ValueError(f"{name} must contain real numbers, not booleans")
+        values = pd.to_numeric(scores[name], errors="raise")
+        if np.iscomplexobj(values):
+            raise ValueError(f"{name} must contain real numbers, not complex numbers")
+        values = values.astype(float)
+        if not np.isfinite(values).all() or not values.between(0, limit).all():
+            raise ValueError(f"{name} must be finite in [0,{limit}]")
+        scores[name] = values
+    scores["nucleotide_score"] = scores.nucleotide_identity_pct * scores[NUCLEOTIDE_COLUMNS[1:]].min(axis=1)
+    return scores
+
+
 def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_layer="counts",
                     feature_key=None, feature_type="ensembl", output_ids="ensembl",
                     source_ambiguity="error", tie_policy="error", scores=None,
+                    nucleotide_scores=None, nucleotide_provenance=None, expression_context=None,
                     min_score=None, strip_ensembl_versions=False, additional_count_layers=()):
     """Map mouse/fish raw counts to human, returning a new AnnData and full decisions.
 
     one2one: final reciprocal pairs only. sum: sum eligible source paralogs.
-    best_sequence/best_expression: one present source feature per human target.
+    Representative strategies select one present source feature per human target.
+    expression_context: (obs column, exact value) used to rank by raw abundance.
+    The resulting projection is applied to all cells, not just the ranking cells.
     Sources linked to multiple humans are rejected or explicitly dropped in ALL
     modes; this version never copies one source count to several human genes.
     """
-    if strategy not in {"one2one", "sum", "best_sequence", "best_expression", "highest_total_expression"}:
+    if strategy not in STRATEGIES:
         raise ValueError("Unknown mapping strategy")
+    if strategy == "best_nucleotide":
+        if nucleotide_scores is None or not isinstance(nucleotide_provenance, str) or not nucleotide_provenance.strip():
+            raise ValueError("best_nucleotide requires explicit nucleotide scores and alignment provenance")
+    elif nucleotide_scores is not None or nucleotide_provenance is not None:
+        raise ValueError("Nucleotide scores and provenance apply only to best_nucleotide")
+    if expression_context is not None and strategy != "highest_total_expression":
+        raise ValueError("Expression context applies only to highest_total_expression")
     if source_ambiguity not in {"error", "drop"} or tie_policy not in {"error", "drop"}:
         raise ValueError("Ambiguity/tie policies must be error or drop")
     if feature_type not in {"ensembl", "symbol"} or output_ids not in {"ensembl", "symbol"}:
@@ -81,6 +119,8 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
     matrix = raw_counts(adata.X if counts_layer is None else adata.layers[counts_layer])
     axis = _feature_axis(adata, feature_key, strip_ensembl_versions)
     edges = _canonical(mapping.edges)
+    graph_sha = _graph_sha256(edges)
+    nucleotide = _nucleotide_scores(nucleotide_scores, edges) if nucleotide_scores is not None else None
     if feature_type == "symbol":
         edges = _resolve_symbols(edges)
     lookup = "source_id" if feature_type == "ensembl" else "source_symbol"
@@ -89,11 +129,26 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
     decisions["input_column"] = axis.get_indexer(decisions[lookup])
     decisions["selected"] = False
     decisions["decision"] = "candidate"
+    context_report = None
     if strategy == "highest_total_expression":
-        largest = int(matrix.data.max()) if matrix.nnz else 0
-        if largest * matrix.shape[0] > np.iinfo(np.int64).max:
-            raise ValueError("Potential int64 overflow in whole-input expression totals")
-        totals = np.asarray(matrix.sum(axis=0)).ravel()
+        ranking_counts = matrix
+        context_report = {"scope": "all_input_cells", "cells": adata.n_obs}
+        if expression_context is not None:
+            if not isinstance(expression_context, (tuple, list)) or len(expression_context) != 2:
+                raise ValueError("Expression context must be (obs column, exact value)")
+            key, value = expression_context
+            if not isinstance(key, str) or key not in adata.obs or not isinstance(value, str) or not value:
+                raise ValueError("Expression context needs an existing obs column and nonempty string value")
+            mask = adata.obs[key].eq(value).fillna(False).to_numpy(dtype=bool)
+            if not mask.any():
+                raise ValueError("No cells in the requested expression context")
+            ranking_counts = matrix[mask]
+            context_report = {"scope": "obs_subset", "obs_column": key, "value": value,
+                              "cells": int(mask.sum())}
+        largest = int(ranking_counts.data.max()) if ranking_counts.nnz else 0
+        if largest * ranking_counts.shape[0] > np.iinfo(np.int64).max:
+            raise ValueError("Potential int64 overflow in context expression totals")
+        totals = np.asarray(ranking_counts.sum(axis=0)).ravel()
         if (totals >= 2**53).any():
             raise ValueError("Expression totals exceed exact float score representation")
         decisions["total_expression"] = totals[decisions.input_column]
@@ -107,6 +162,9 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
         raise ValueError("Source genes link to multiple human targets; use source_ambiguity='drop' "
                          "or a reviewed revised mapping. Examples: " + ", ".join(ids))
     decisions.loc[ambiguous, "decision"] = "ambiguous_source_dropped_no_count_duplication"
+    if nucleotide is not None:
+        decisions = decisions.drop(columns=NUCLEOTIDE_COLUMNS + ["nucleotide_score"], errors="ignore").merge(
+            nucleotide, on=PAIR, how="left", validate="one_to_one", sort=False)
     if scores is not None:
         scores = scores.copy(deep=True)
         if strategy != "best_expression":
@@ -120,8 +178,8 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
         scores["expression_similarity"] = score_values
         decisions = decisions.drop(columns=["expression_similarity"], errors="ignore").merge(
             scores[list(needed)], on=["source_id", "target_id"], how="left", validate="one_to_one", sort=False)
-    score_key = ("expression_similarity" if strategy == "best_expression" else
-                 "total_expression" if strategy == "highest_total_expression" else "sequence_score")
+    score_key = {"best_expression": "expression_similarity", "highest_total_expression": "total_expression",
+                 "best_nucleotide": "nucleotide_score"}.get(strategy, "sequence_score")
     if strategy == "best_expression" and score_key not in decisions:
         raise ValueError("best_expression requires explicit matched-group expression-similarity scores")
     if min_score is not None and not np.isfinite(min_score):
@@ -206,6 +264,7 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
         "cell_barcodes_and_obs_preserved": True, "source_counts_modified": False,
         "source_count_duplication": False, "selected_count_mass_preserved_per_cell": True,
         "mapping": deepcopy(mapping.provenance),
+        "candidate_graph_sha256": graph_sha,
         "mapping_rows_quarantined_for_identifier_review": len(mapping.issues),
         "dropped_feature_axis_objects": [k for k, yes in (("raw", adata.raw is not None),
             ("varm", bool(adata.varm)), ("varp", bool(adata.varp))) if yes],
@@ -222,5 +281,16 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
         report["expression_scores_sha256"] = hashlib.sha256(normalized_scores.encode()).hexdigest()
         report["expression_score_provenance"] = deepcopy(scores.attrs.get("heart_orthomap_scoring", {
             "method": "Externally supplied pairwise correlations; caller must retain training/reference provenance"}))
+    if nucleotide is not None:
+        serialized = nucleotide[PAIR + NUCLEOTIDE_COLUMNS].sort_values(PAIR).to_csv(
+            index=False, sep="\t", lineterminator="\n")
+        report["nucleotide_scores_sha256"] = hashlib.sha256(serialized.encode()).hexdigest()
+        report["nucleotide_score_provenance"] = {
+            "alignment": nucleotide_provenance.strip(),
+            "ranking": "nucleotide_identity_pct * min(source_aligned_fraction, target_aligned_fraction)",
+            "scored_pairs": len(nucleotide),
+        }
+    if context_report is not None:
+        report["expression_context"] = context_report
     result.uns["heart_orthomap"] = deepcopy(report)
     return ConversionResult(result, decisions, report)

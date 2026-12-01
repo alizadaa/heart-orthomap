@@ -97,12 +97,13 @@ excluded. Source count arrays are not modified.
    conservative default and a useful baseline.
 2. **Sum:** retain all eligible unambiguous source features and sum their raw
    per-cell counts into each human target.
-3. **Best sequence:** among source candidates present in the input, select
+3. **Best sequence (Ensembl identity comparator):** among source candidates present in the input, select
    the unique highest arithmetic mean of the two exact-pair percentage
    identities. The default source is Ensembl 116. An archived-score mode can
    be explicitly requested where that source is available. There is no silent
    current-to-archived fallback, fuzzy column-name detection, or invented
-   score for a curated pair.
+   score for a curated pair. For the frozen orthology annotations these scores
+   are not independently calculated gene nucleotide identities.
 4. **Best expression:** select the unique highest explicitly supplied
    cross-species expression correlation. The helper computes Pearson r over
    `log1p(mean native CP10K)` profiles in at least three adequately supported,
@@ -112,11 +113,22 @@ excluded. Source count arrays are not modified.
    balanced. Constant profiles yield missing scores. Unpaired individual
    cells are never correlated across species. Use separate training/reference
    cells, not benchmark holdout labels.
-5. **Highest total expression:** a separately named legacy-style sensitivity,
-   choosing the largest raw-count total over the supplied input cells. This
-   is abundance selection, not expression similarity. It is dataset/sample
-   dependent; pass the intended population explicitly. Selection is once per
-   human target, not switched per cell.
+5. **Highest total expression (Expression):** choose the largest raw-count
+   total in the supplied cells or an exact metadata-defined context. This is
+   abundance selection, not expression correlation or a donor-balanced
+   statistic. Choose the tissue or cell type before ranking. The same winner
+   is used for every output cell; it is not switched per cell.
+6. **Nucleotide similarity:** provide one row per scored, selected stable-ID
+   pair, with columns `source_id`, `target_id`, `nucleotide_identity_pct`
+   (0 to 100), `source_aligned_fraction` and `target_aligned_fraction` (both
+   0 to 1). Rank by identity percentage multiplied by the smaller aligned
+   fraction, so short, high-identity matches are penalized. Use a single
+   comparable sequence definition and transcript-selection rule across pairs
+   (e.g. representative CDS, not a mixture of CDS and genomic gene spans).
+   Record assemblies, transcript release, aligner and settings in the required
+   provenance. The tool checks score ranges and pair identities and hashes the
+   normalized inputs; it does not calculate or biologically verify alignments.
+   No nucleotide score is inferred from the bundled Ensembl columns.
 
 When only one candidate is present there is no ranking choice, so it is kept
 without requiring a score unless a minimum score was explicitly requested.
@@ -124,6 +136,18 @@ With several candidates, missing comparison scores or tied maxima raise an
 error by default. The optional drop policy excludes that target and records
 why. Minimum-score thresholds apply only to representative-selection modes.
 Every selection/drop appears in the decisions table.
+
+**Coverage report.** `mapping_coverage.tsv` counts distinct stable gene IDs,
+not edges. From either species perspective, the second term in the class is
+that focal gene's partner count; the first is the largest reciprocal degree
+among its observed partners. The denominator is the number of unique mapped
+genes in that perspective and scope, not the full measured transcriptome.
+`candidate_graph` uses the resolved supplied mapping. `selected_genes_original_class`
+keeps selected genes in those candidate classes, so it can be compared across
+strategies without losing their original relationships. `realized_projection`
+recalculates classes from selected links only. Do not compare a SAMap homology
+graph's candidate counts to a count-projection output as if they were the
+same measurement.
 
 ## Historical Compatibility and Fixes
 

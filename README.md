@@ -50,13 +50,14 @@ cluster connection is needed when using the bundled frozen mappings.
 | --- | --- |
 | `one2one` (default) | Keep final reciprocal One2One pairs only |
 | `sum` | Sum their raw integer counts, once per source feature |
-| `best_sequence` | Keep the present source gene with the highest exact-pair sequence score |
-| `best_expression` | Keep the present source gene with the highest supplied matched-group expression correlation |
-| `highest_total_expression` | Legacy-style sensitivity: keep the gene with the largest raw-count total across the supplied input cells, not expression similarity |
+| `highest_total_expression` | **Expression:** keep the source gene with the largest raw-count total, optionally within a nominated tissue or cell type |
+| `best_nucleotide` | **Gene sequence similarity:** choose a representative using explicitly supplied nucleotide alignments; no DNA scores are bundled |
+| `best_sequence` | **Ensembl identity comparator:** use the bundled exact-pair identity annotations; not a nucleotide alignment |
+| `best_expression` | **Expression-profile sensitivity:** choose by matched-group expression correlation, not abundance |
 
-Only `sum` aggregates distinct source genes. Both representative methods keep
-one source feature per human target; sequence selection is not expression
-selection. They do not average counts or p-values.
+Only `sum` aggregates distinct source genes. Representative methods keep one
+source feature per human target. SAMap protein homology is a separate native
+alignment analysis, not a raw-count projection provided by this package.
 
 The orthology type columns are **human-perspective**. Human `One2Many` means
 one human gene has several mouse/fish orthologs, so converting those genes
@@ -71,6 +72,37 @@ still have several eligible source genes. These are the potential Sum cases
 in the bundled conversion maps, not the larger complete-graph totals above.
 Your dataset may contain only one or none of those candidate source genes;
 the conversion report gives the actual number of aggregated output features.
+
+```bash
+heart-orthomap convert --species mouse --input mouse_native.h5ad \
+  --strategy highest_total_expression --expression-context cell_type Epicardium \
+  --source-ambiguity drop --out mouse_epicardium_policy
+
+heart-orthomap convert --species mouse --input mouse_native.h5ad \
+  --strategy best_nucleotide --nucleotide-scores scored_pairs.tsv \
+  --nucleotide-provenance 'Record species assemblies, transcript release and rule, aligner and settings' \
+  --source-ambiguity drop --out mouse_nucleotide_policy
+```
+
+The expression context ranks representatives; all input cells remain in the
+output and use that same mapping. Replace the example provenance with the
+actual alignment metadata. The [scoring schema](docs/METHODS.md#strategies)
+lists the required columns, formula and missing-score policy. `audit` and
+`convert` both write `mapping_coverage.tsv`; it distinguishes the candidate
+graph, retained genes in their original classes, and the final projection.
+
+With the optional plots extra (`pip install '.[plots]'` from a checkout), compare
+conversion reports from the **same input dataset and species pair**:
+
+```bash
+heart-orthomap plot-coverage --perspective human \
+  --coverage mouse_epicardium_policy/mapping_coverage.tsv mouse_nucleotide_policy/mapping_coverage.tsv \
+  --out method_coverage_figures
+```
+
+This exports stacked counts and fractions plus donut plots in PNG and PDF.
+Use `--scope candidate_graph` for the `audit` output, or `--scope
+realized_projection` to see classes after applying the count policy.
 
 ## Python
 

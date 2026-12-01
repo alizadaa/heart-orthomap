@@ -1,4 +1,5 @@
 from contextlib import redirect_stdout
+import importlib.util
 import io
 import json
 from pathlib import Path
@@ -51,8 +52,23 @@ class FrozenRelease(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 main(["audit", "--species", "mouse", "--out", str(path)])
             self.assertEqual(json.loads((path / "report.json").read_text())["unique_edges"], 25768)
+            coverage = pd.read_csv(path / "mapping_coverage.tsv", sep="\t")
+            self.assertEqual(set(coverage.perspective), {"human", "mouse"})
+            self.assertEqual(set(coverage.scope), {"candidate_graph"})
             with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
                 main(["audit", "--species", "mouse", "--out", str(path)])
+
+    @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "Optional plots extra is not installed")
+    def test_plot_coverage_cli(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with redirect_stdout(io.StringIO()):
+                main(["audit", "--species", "mouse", "--out", str(root / "mouse")])
+            main(["plot-coverage", "--coverage", str(root / "mouse/mapping_coverage.tsv"),
+                  "--scope", "candidate_graph", "--out", str(root / "figures")])
+            for stem in ("mapping_coverage_stacked", "mapping_coverage_donuts"):
+                self.assertTrue((root / f"figures/{stem}.png").read_bytes().startswith(b"\x89PNG"))
+                self.assertTrue((root / f"figures/{stem}.pdf").read_bytes().startswith(b"%PDF"))
 
     def test_pair_flags_not_shared_triplet_filter(self):
         frame = pd.DataFrame({
