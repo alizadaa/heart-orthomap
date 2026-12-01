@@ -142,6 +142,8 @@ class ConversionTests(unittest.TestCase):
         scores = nucleotide_fixture()
         for invalid in (scores.assign(source_aligned_fraction=100), scores.assign(nucleotide_identity_pct=np.nan),
                         scores.assign(source_aligned_fraction=True), scores.assign(nucleotide_identity_pct=80+7j),
+                        scores.assign(nucleotide_identity_pct=pd.to_datetime([80, 98], unit="ns")),
+                        scores.assign(nucleotide_identity_pct=pd.to_timedelta([80, 98], unit="ns")),
                         scores.assign(target_id="not_in_mapping"), pd.concat([scores, scores])):
             with self.assertRaises(ValueError):
                 convert_anndata(data, table, strategy="best_nucleotide", nucleotide_scores=invalid,
@@ -173,6 +175,10 @@ class ConversionTests(unittest.TestCase):
                                  expression_context=("context", "1"))
         self.assertEqual(result.report["expression_context"]["cells"], 1)
         np.testing.assert_array_equal(result.adata.X.toarray(), [[6, 4], [2, 5]])
+        data.obs["context"] = pd.to_datetime(["2025-01-01", "2025-02-01"])
+        with self.assertRaisesRegex(ValueError, "No cells"):
+            convert_anndata(data, table, strategy="highest_total_expression",
+                            expression_context=("context", "2025-01-01"))
 
     def test_missing_or_tied_scores_not_arbitrarily_resolved(self):
         data, table = fixture()

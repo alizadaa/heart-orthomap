@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
+from numbers import Number
 import re
 
 import anndata as ad
@@ -72,8 +73,9 @@ def _nucleotide_scores(scores, edges):
     if not pd.MultiIndex.from_frame(scores[PAIR]).isin(pd.MultiIndex.from_frame(edges[PAIR])).all():
         raise ValueError("Nucleotide scores contain stable-ID pairs outside the selected mapping")
     for name, limit in zip(NUCLEOTIDE_COLUMNS, (100, 1, 1)):
-        if any(isinstance(v, (bool, np.bool_)) for v in scores[name]):
-            raise ValueError(f"{name} must contain real numbers, not booleans")
+        if any(not isinstance(v, (str, Number)) or isinstance(v, (bool, np.bool_, np.timedelta64))
+               for v in scores[name]):
+            raise ValueError(f"{name} must contain real numbers or numeric strings")
         values = pd.to_numeric(scores[name], errors="raise")
         if np.iscomplexobj(values):
             raise ValueError(f"{name} must contain real numbers, not complex numbers")
@@ -139,7 +141,8 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
             key, value = expression_context
             if not isinstance(key, str) or key not in adata.obs or not isinstance(value, str) or not value:
                 raise ValueError("Expression context needs an existing obs column and nonempty string value")
-            mask = adata.obs[key].eq(value).fillna(False).to_numpy(dtype=bool)
+            mask = adata.obs[key].map(lambda label: isinstance(label, str) and label == value).fillna(False)
+            mask = mask.to_numpy(dtype=bool)
             if not mask.any():
                 raise ValueError("No cells in the requested expression context")
             ranking_counts = matrix[mask]
