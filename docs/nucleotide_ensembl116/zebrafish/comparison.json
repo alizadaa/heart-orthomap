@@ -1,0 +1,20 @@
+{
+  "species": "zebrafish",
+  "competitive_human_targets": 3073,
+  "cds_status": {
+    "unique": 2818,
+    "incomplete": 235,
+    "tied": 20
+  },
+  "ensembl_status": {
+    "unique": 2284,
+    "incomplete": 775,
+    "tied": 14
+  },
+  "comparison": {
+    "same": 1515,
+    "not_comparable": 948,
+    "different": 610
+  },
+  "note": "Graph-only comparison; no RNA counts, cells or expression-context ranking used."
+}

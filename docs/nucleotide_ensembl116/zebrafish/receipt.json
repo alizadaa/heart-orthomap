@@ -1,0 +1,64 @@
+{
+  "source_species": "zebrafish",
+  "declared_ensembl_release": 116,
+  "mapping": {
+    "mapping_file": "zebrafish_to_human.tsv.gz",
+    "mapping_sha256": "3d08b403f6a61b0600576690d9b379fb76486d5f96508ce83caed366d9a2a9fe",
+    "source_species": "zebrafish",
+    "target_species": "human",
+    "input_rows": 22361,
+    "sequence_version": "Ensembl116",
+    "input_schema": "canonical_pairwise",
+    "file": "zebrafish_to_human.tsv.gz",
+    "sha256": "3d08b403f6a61b0600576690d9b379fb76486d5f96508ce83caed366d9a2a9fe",
+    "upstream_file": "human_fish_final_mapping.tsv",
+    "upstream_sha256": "6411284cc7b92932eb2e4b61f793fef4eb57382b22037abc1bc3653d6e801c08",
+    "unique_resolved_edges": 22361,
+    "unresolved_rows_excluded": 645,
+    "unresolved_identifiers_file": "zebrafish_unresolved_identifiers.tsv.gz",
+    "sequence_score_definition": "arithmetic mean of both exact-pair percentage identities; missing remains missing",
+    "release": "2026-10-19"
+  },
+  "references": {
+    "zebrafish": {
+      "assembly": "GRCz11",
+      "file": "Danio_rerio.GRCz11.cds.all.fa.gz",
+      "sha256": "b5ff5b220650e0ad426df3082ed0c2587c3f283c41d8f92490297b8ef08c5fad"
+    },
+    "human": {
+      "assembly": "GRCh38",
+      "file": "Homo_sapiens.GRCh38.cds.all.fa.gz",
+      "sha256": "f8c6731e185957e29816a8a38ce21dc61ef6c3fc4963fbb9c0cdd8ebd20f1342"
+    }
+  },
+  "biopython": "1.86",
+  "scorer_sha256": "7c6d3cd7774d7f5b36eadee2c8327980128c101bfb21eca681a7a462cfbf1bd0",
+  "scope": "exclusive source pairs at human targets with multiple exclusive sources, plus included targets",
+  "cds_selection": "longest ACGT-only CDS divisible by three, with lexical transcript-ID tie break",
+  "alignment": "forward global affine (+2/-3/-5/-1), then maximize identities, then paired bases",
+  "ranking": "100 * identical aligned bases / max(source CDS length, human CDS length)",
+  "max_dp_cells": 100000000,
+  "competitive_pairs": 6617,
+  "requested_pairs": 6618,
+  "pair_status_counts": {
+    "scored": 6250,
+    "source_no_eligible_cds": 160,
+    "source_absent_from_cds": 19,
+    "alignment_size_limit": 41,
+    "human_no_eligible_cds": 2,
+    "human_absent_from_cds": 6,
+    "source_no_eligible_cds+human_absent_from_cds": 2,
+    "source_absent_from_cds+human_absent_from_cds": 138
+  },
+  "scored_pairs_with_tied_paths_after_tiebreaks": 6213,
+  "target_counts": {
+    "targets_audited": 3074,
+    "all_supplied_eligible_candidates_scored_targets": 2839,
+    "partial_or_unscored_targets": 235,
+    "complete_targets_with_tied_winner": 20
+  },
+  "output_sha256": {
+    "cds_scores.tsv.gz": "17fec3ef0588f6df1250669fb7373634a90fdf4fa08a85daabc3d094b6e0108e",
+    "cds_pair_audit.tsv.gz": "43f3838f3a02e56dc13c625f922da7135398052b44054e4fdf4b7542b630b81c"
+  }
+}

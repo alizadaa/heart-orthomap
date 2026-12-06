@@ -1,0 +1,63 @@
+{
+  "source_species": "mouse",
+  "declared_ensembl_release": 116,
+  "mapping": {
+    "mapping_file": "mouse_to_human.tsv.gz",
+    "mapping_sha256": "2caaf5771be1d40745d37896681473955147f080272f4f14e3d22f6341b37390",
+    "source_species": "mouse",
+    "target_species": "human",
+    "input_rows": 25768,
+    "sequence_version": "Ensembl116",
+    "input_schema": "canonical_pairwise",
+    "file": "mouse_to_human.tsv.gz",
+    "sha256": "2caaf5771be1d40745d37896681473955147f080272f4f14e3d22f6341b37390",
+    "upstream_file": "human_mouse_final_mapping.tsv",
+    "upstream_sha256": "c556547e95cd3fb3f1b2711954430236d61ca314d747dfabe805262c31bd3280",
+    "unique_resolved_edges": 25768,
+    "unresolved_rows_excluded": 0,
+    "unresolved_identifiers_file": "",
+    "sequence_score_definition": "arithmetic mean of both exact-pair percentage identities; missing remains missing",
+    "release": "2026-10-19"
+  },
+  "references": {
+    "mouse": {
+      "assembly": "GRCm39",
+      "file": "Mus_musculus.GRCm39.cds.all.fa.gz",
+      "sha256": "8c0a53a7fe973adaf6d884884ec86a329deebfb519d0d4f736bd1c0c67f09964"
+    },
+    "human": {
+      "assembly": "GRCh38",
+      "file": "Homo_sapiens.GRCh38.cds.all.fa.gz",
+      "sha256": "f8c6731e185957e29816a8a38ce21dc61ef6c3fc4963fbb9c0cdd8ebd20f1342"
+    }
+  },
+  "biopython": "1.86",
+  "scorer_sha256": "7c6d3cd7774d7f5b36eadee2c8327980128c101bfb21eca681a7a462cfbf1bd0",
+  "scope": "exclusive source pairs at human targets with multiple exclusive sources, plus included targets",
+  "cds_selection": "longest ACGT-only CDS divisible by three, with lexical transcript-ID tie break",
+  "alignment": "forward global affine (+2/-3/-5/-1), then maximize identities, then paired bases",
+  "ranking": "100 * identical aligned bases / max(source CDS length, human CDS length)",
+  "max_dp_cells": 100000000,
+  "competitive_pairs": 1939,
+  "requested_pairs": 1940,
+  "pair_status_counts": {
+    "scored": 1521,
+    "source_no_eligible_cds": 45,
+    "source_absent_from_cds": 2,
+    "alignment_size_limit": 5,
+    "human_no_eligible_cds": 22,
+    "source_absent_from_cds+human_absent_from_cds": 294,
+    "source_no_eligible_cds+human_no_eligible_cds": 51
+  },
+  "scored_pairs_with_tied_paths_after_tiebreaks": 1463,
+  "target_counts": {
+    "targets_audited": 513,
+    "all_supplied_eligible_candidates_scored_targets": 385,
+    "complete_targets_with_tied_winner": 31,
+    "partial_or_unscored_targets": 128
+  },
+  "output_sha256": {
+    "cds_scores.tsv.gz": "0cfdd601ea993cf275279130ba501a0c400b4ad4f0b304b44058614538aa30bf",
+    "cds_pair_audit.tsv.gz": "57444cbe8c19c248e431edc721fff4a6f3e52c87bd56251ace51b0bbfc8fcd9f"
+  }
+}

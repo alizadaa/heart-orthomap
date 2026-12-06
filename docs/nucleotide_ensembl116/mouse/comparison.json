@@ -1,0 +1,20 @@
+{
+  "species": "mouse",
+  "competitive_human_targets": 512,
+  "cds_status": {
+    "unique": 353,
+    "incomplete": 128,
+    "tied": 31
+  },
+  "ensembl_status": {
+    "unique": 323,
+    "incomplete": 134,
+    "tied": 55
+  },
+  "comparison": {
+    "not_comparable": 224,
+    "same": 210,
+    "different": 78
+  },
+  "note": "Graph-only comparison; no RNA counts, cells or expression-context ranking used."
+}

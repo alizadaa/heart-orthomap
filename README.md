@@ -91,6 +91,11 @@ lists the required columns, formula and missing-score policy. `audit` and
 `convert` both write `mapping_coverage.tsv`; it distinguishes the candidate
 graph, retained genes in their original classes, and the final projection.
 
+For the bundled mappings, see the [Ensembl 116 nucleotide scores and scripts](docs/nucleotide_ensembl116.md)
+for human–mouse and human–zebrafish, including agreement with the Ensembl
+identity comparator. The scored tables supplement the frozen graph; they do
+not change the default projection or the bundled identity scores.
+
 With the optional plots extra (`pip install '.[plots]'` from a checkout), compare
 conversion reports from the **same input dataset and species pair**:
 
