@@ -4,17 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "heart-orthomap"
-version = "0.2.0"
+version = "0.2.1"
 description = "Auditable, heart-focused orthology mapping for raw single-cell counts"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT AND CC-BY-4.0"
 license-files = ["LICENSE", "DATA_SOURCES.md", "src/heart_orthomap/data/NOTICE.md"]
 authors = [{name = "Azad Alizada"}]
-dependencies = ["numpy>=1.23", "pandas>=1.5", "scipy>=1.9", "anndata>=0.9"]
+# Pandas 3 infers nullable string axes that supported AnnData versions may not write.
+dependencies = ["numpy>=1.23", "pandas>=1.5,<3", "scipy>=1.9", "anndata>=0.9"]
 
 [project.optional-dependencies]
 plots = ["matplotlib>=3.6"]
+cds = ["biopython==1.86"]
 dev = ["build>=1", "pytest>=7"]
 
 [project.scripts]

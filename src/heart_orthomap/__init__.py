@@ -4,6 +4,6 @@ from .convert import ConversionResult, convert_anndata
 from .expression import expression_similarity_scores
 from .coverage import mapping_coverage
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = ["MappingTable", "load_mapping", "load_bundled_mapping", "ConversionResult",
            "convert_anndata", "expression_similarity_scores", "mapping_coverage"]

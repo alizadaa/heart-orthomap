@@ -43,6 +43,8 @@ pip install git+https://github.com/alizadaa/heart-orthomap.git
 
 From a checkout, use `pip install .`. No network query, BioMart server or
 cluster connection is needed when using the bundled frozen mappings.
+Use pandas 1.5 or 2.x: pandas 3 defaults to nullable string axes that
+supported AnnData versions may refuse to write to H5AD.
 
 ## Choose a Count Policy
 
@@ -51,7 +53,7 @@ cluster connection is needed when using the bundled frozen mappings.
 | `one2one` (default) | Keep final reciprocal One2One pairs only |
 | `sum` | Sum their raw integer counts, once per source feature |
 | `highest_total_expression` | **Expression:** keep the source gene with the largest raw-count total, optionally within a nominated tissue or cell type |
-| `best_nucleotide` | **Gene sequence similarity:** choose a representative using explicitly supplied nucleotide alignments; no DNA scores are bundled |
+| `best_nucleotide` | **Gene sequence similarity:** choose a representative using an explicitly supplied score table; the installed converter has no default nucleotide scores |
 | `best_sequence` | **Ensembl identity comparator:** use the bundled exact-pair identity annotations; not a nucleotide alignment |
 | `best_expression` | **Expression-profile sensitivity:** choose by matched-group expression correlation, not abundance |
 

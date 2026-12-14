@@ -46,6 +46,10 @@ ties were kept separate. The disagreement is not an accuracy estimate.
 
 ## Reproduce or use
 
+Run the scripts from a source checkout or unpacked source distribution. The
+supplementary tables and scripts are shipped with the source, not installed
+as wheel resources. Existing score tables can be used without Biopython.
+
 Use the exact [Ensembl 116](https://jun2026.archive.ensembl.org/downloads.html)
 CDS FASTAs for [human GRCh38](https://ftp.ensembl.org/pub/release-116/fasta/homo_sapiens/cds/Homo_sapiens.GRCh38.cds.all.fa.gz),
 [mouse GRCm39](https://ftp.ensembl.org/pub/release-116/fasta/mus_musculus/cds/Mus_musculus.GRCm39.cds.all.fa.gz)
@@ -54,7 +58,7 @@ Check their hashes against the receipts above. The aligner is pinned to
 [Biopython 1.86](https://biopython.org/docs/1.86/Tutorial/chapter_pairwise.html).
 
 ```bash
-pip install . biopython==1.86
+pip install '.[cds]'
 python scripts/score_cds_pairs.py --species mouse --ensembl-release 116 \
   --human-cds Homo_sapiens.GRCh38.cds.all.fa.gz \
   --source-cds Mus_musculus.GRCm39.cds.all.fa.gz \

@@ -1,6 +1,8 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -10,6 +12,7 @@ import numpy as np
 from scipy import sparse
 
 from heart_orthomap import MappingTable, convert_anndata, load_bundled_mapping
+from heart_orthomap.cli import main as convert_cli
 from heart_orthomap.mapping import file_sha256
 
 if importlib.util.find_spec("Bio") is not None:
@@ -35,15 +38,59 @@ class CDSScorerTests(unittest.TestCase):
                 audit = pd.read_csv(folder / "cds_pair_audit.tsv.gz", sep="\t")
                 scores = pd.read_csv(folder / "cds_scores.tsv.gz", sep="\t")
                 self.assertEqual(len(scores), score_count)
+                mapping = load_bundled_mapping(species)
+                self.assertEqual(receipt["mapping"], mapping.provenance)
+                self.assertEqual(audit.status.value_counts().to_dict(), receipt["pair_status_counts"])
+                scored = audit.loc[audit.status.eq("scored")].reset_index(drop=True)
+                pd.testing.assert_frame_equal(scores, scored[list(scorer.SCORE_KEYS)])
+                np.testing.assert_allclose(scored.nucleotide_score, 100 * scored.identical_bases /
+                                           scored[["source_cds_bases", "target_cds_bases"]].max(axis=1))
                 ids = pd.Index(audit.source_id.unique())
                 data = ad.AnnData(sparse.csr_matrix(np.ones((1, len(ids)), dtype=np.int64)),
                                  obs=pd.DataFrame(index=["fixture"]), var=pd.DataFrame(index=ids))
-                result = convert_anndata(data, load_bundled_mapping(species), strategy="best_nucleotide",
+                result = convert_anndata(data, mapping, strategy="best_nucleotide",
                                          counts_layer=None, source_ambiguity="drop", tie_policy="drop",
                                          nucleotide_scores=scores, nucleotide_provenance="test verified CDS inputs")
                 self.assertEqual(result.adata.n_vars, unique_targets + 1)  # Includes MYH6 singleton control.
                 self.assertEqual(result.adata.var_names.intersection(["ENSG00000197616"]).size, 1)
                 self.assertEqual(result.adata.X.sum(), unique_targets + 1)
+
+    def test_cli_scoring_comparison_and_h5ad(self):
+        scripts = Path(scorer.__file__).parent
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mapping, source, human = (root / name for name in ("map.tsv", "mouse.fa", "human.fa"))
+            mapping.write_text("source_id\ttarget_id\tsource_symbol\ttarget_symbol\tsequence_score\n"
+                               "ENSMUSG1\tENSG1\tM1\tH1\t70\nENSMUSG2\tENSG1\tM2\tH1\t90\n")
+            source.write_text(">ENSMUST1.1 cds chromosome:GRCm39:1:1:6:1 gene:ENSMUSG1\nAAAGGG\n"
+                              ">ENSMUST2.1 cds chromosome:GRCm39:1:1:6:1 gene:ENSMUSG2\nAAACCC\n")
+            human.write_text(">ENST1.1 cds chromosome:GRCh38:1:1:6:1 gene:ENSG1\nAAAGGG\n")
+            common = ["--species", "mouse", "--mapping", str(mapping)]
+
+            def run(script, *args):
+                return subprocess.run([sys.executable, str(scripts / script), *common, *args],
+                                      capture_output=True, text=True, check=False)
+
+            for workers in (1, 2):
+                result = run("score_cds_pairs.py", "--source-cds", str(source), "--human-cds", str(human),
+                             "--ensembl-release", "116", "--workers", str(workers), "--out", str(root / str(workers)))
+                self.assertEqual(result.returncode, 0, result.stderr)
+            read_receipt = lambda workers: json.loads((root / str(workers) / "receipt.json").read_text())
+            self.assertEqual(read_receipt(1), read_receipt(2))
+            result = run("compare_cds_to_ensembl.py", "--audit-dir", str(root / "2"),
+                         "--out", str(root / "comparison"))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            summary = json.loads((root / "comparison" / "comparison.json").read_text())
+            self.assertEqual(summary["comparison"], {"different": 1})
+            data = ad.AnnData(sparse.csr_matrix([[7, 11]]), obs=pd.DataFrame(index=["cell"]),
+                             var=pd.DataFrame(index=["ENSMUSG1", "ENSMUSG2"]))
+            data.write_h5ad(root / "input.h5ad")
+            convert_cli(["convert", *common, "--input", str(root / "input.h5ad"), "--counts-layer", "X",
+                         "--strategy", "best_nucleotide", "--nucleotide-scores", str(root / "2/cds_scores.tsv.gz"),
+                         "--nucleotide-provenance", "synthetic test fixture", "--out", str(root / "mapped")])
+            saved = ad.read_h5ad(root / "mapped/human_mapped.h5ad")
+            self.assertEqual(saved.var_names.tolist(), ["ENSG1"])
+            np.testing.assert_array_equal(saved.layers["counts"].toarray(), [[7]])
 
     def test_cds_choice_namespace_and_missing(self):
         def record(tx, gene, seq, assembly="GRCh38"):

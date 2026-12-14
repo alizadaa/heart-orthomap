@@ -11,6 +11,10 @@ import pandas as pd
 from heart_orthomap import load_bundled_mapping, load_mapping
 from heart_orthomap.mapping import file_sha256
 
+COMPARISON_COLUMNS = ("human_id", "human_symbol", "candidates", "cds_status", "ensembl_status",
+                      "cds_source_id", "ensembl_source_id", "cds_source_symbol",
+                      "ensembl_source_symbol", "comparison")
+
 
 def winner(values):
     valid = values.dropna()
@@ -29,6 +33,8 @@ def compare(edges, audit):
         raise ValueError("Audit does not cover each competitive pair exactly once")
     frame = candidates.merge(audit[["source_id", "target_id", "status", "nucleotide_score"]],
                              on=["source_id", "target_id"], how="left", validate="one_to_one")
+    if "sequence_score" not in frame:
+        frame["sequence_score"] = np.nan
     frame.loc[frame.status.ne("scored"), "nucleotide_score"] = np.nan
     records = []
     for target, available in frame.groupby("target_id", sort=True):
@@ -42,7 +48,7 @@ def compare(edges, audit):
                             ensembl_source_symbol=group.source_symbol[ensembl_id] if ensembl_id else "",
                             comparison=("same" if cds_id == ensembl_id else "different")
                             if cds_id and ensembl_id else "not_comparable"))
-    return pd.DataFrame.from_records(records)
+    return pd.DataFrame.from_records(records, columns=COMPARISON_COLUMNS)
 
 
 def main():
