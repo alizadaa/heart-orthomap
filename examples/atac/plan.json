@@ -1,0 +1,65 @@
+{
+  "method": "chain",
+  "min_bp": 20,
+  "origins": [
+    "human"
+  ],
+  "species": {
+    "human": {
+      "assembly": "toyH",
+      "sizes": "human.sizes",
+      "samples": [
+        {
+          "id": "H",
+          "cell_type": "Epicardium",
+          "stage": "demo",
+          "bed": "human.bed"
+        }
+      ]
+    },
+    "mouse": {
+      "assembly": "toyM",
+      "sizes": "mouse.sizes",
+      "samples": [
+        {
+          "id": "M",
+          "cell_type": "Epicardium",
+          "stage": "demo",
+          "bed": "mouse.bed"
+        },
+        {
+          "id": "M2",
+          "cell_type": "Mesenchymal",
+          "stage": "demo",
+          "bed": "other.bed"
+        }
+      ]
+    },
+    "third": {
+      "assembly": "toyT",
+      "sizes": "third.sizes",
+      "samples": [
+        {
+          "id": "T",
+          "cell_type": "Epicardium",
+          "stage": "demo",
+          "bed": "third.bed"
+        }
+      ]
+    }
+  },
+  "maps": [
+    {
+      "source": "human",
+      "target": "mouse",
+      "forward": "hm.chain",
+      "reverse": "mh.chain"
+    },
+    {
+      "source": "human",
+      "target": "third",
+      "forward": "ht.chain",
+      "reverse": "th.chain"
+    }
+  ]
+}

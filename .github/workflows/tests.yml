@@ -21,3 +21,5 @@ jobs:
       - run: python examples/convert_toy.py --out /tmp/heart-orthomap-example
       - run: heart-orthomap audit --species mouse --out /tmp/mouse-audit
       - run: heart-orthomap audit --species zebrafish --out /tmp/fish-audit
+      - run: heart-orthomap atac --config examples/atac/plan.json --out /tmp/peak-demo
+      - run: heart-orthomap plot-atac --summary /tmp/peak-demo/summary.tsv --out /tmp/peak-figures

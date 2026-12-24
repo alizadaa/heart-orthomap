@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1120 514" width="1120" height="514" role="img" aria-labelledby="title desc">
+  <title id="title">How many species support each accessible peak?</title>
+  <desc id="desc">Three aligned loci illustrate support from three, two or only one species. A fourth lacks a reliable projection and is not counted as species-specific.</desc>
+  <defs>
+    <path id="peak" d="M-43 0 Q-28 -1 -20 -9 L-15 -14 Q-8 -50 -3 -44 L0 -50 L5 -31 L8 -35 L14 -16 Q19 -2 43 0Z"/>
+    <g id="step">
+      <rect width="240" height="61" rx="5" fill="#edf4f6"/>
+    </g>
+    <path id="arrow" d="M0 0h20m-7 -6 7 6 -7 6" fill="none" stroke="#58707d" stroke-width="2"/>
+  </defs>
+  <rect width="1120" height="514" fill="white"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#10283c">
+    <text x="24" y="36" font-size="26" font-weight="bold">How many species support each accessible peak?</text>
+    <text x="1096" y="34" text-anchor="end" font-size="15" fill="#465c6b">Same cell type &#183; schematic</text>
+    <g transform="translate(24 59)" font-size="16" text-anchor="middle">
+      <use xlink:href="#step"/><use xlink:href="#step" x="277"/><use xlink:href="#step" x="554"/><use xlink:href="#step" x="831"/>
+      <use xlink:href="#arrow" x="248" y="30"/><use xlink:href="#arrow" x="525" y="30"/><use xlink:href="#arrow" x="802" y="30"/>
+      <g font-weight="bold">
+        <text x="120" y="24">1. Native peak sets</text><text x="397" y="24">2. Map aligned bases</text>
+        <text x="674" y="24">3. Test peak overlap</text><text x="951" y="24">4. Count species</text>
+      </g>
+      <g font-size="15" fill="#375466">
+        <text x="120" y="46">Keep cell type and stage</text><text x="397" y="46">Reciprocal chains or EPO</text>
+        <text x="674" y="46">Apply the chosen bp rule</text><text x="951" y="46">Include the source once</text>
+      </g>
+    </g>
+    <g stroke="#668395" stroke-width="1.6" stroke-dasharray="5 4" fill="none">
+      <path d="M268 205L284 292 263 379M322 205L338 292 317 379M491 205L471 292 496 379M545 205L525 292 550 379M708 205L732 292 710 379M762 205L786 292 764 379M922 205L943 292M976 205L997 292"/>
+    </g>
+    <g fill="#10283c">
+      <use xlink:href="#peak" x="295" y="205"/><use xlink:href="#peak" x="518" y="205"/><use xlink:href="#peak" x="735" y="205"/><use xlink:href="#peak" x="949" y="205"/>
+      <use xlink:href="#peak" x="311" y="292"/><use xlink:href="#peak" x="498" y="292"/>
+      <use xlink:href="#peak" x="290" y="379"/>
+    </g>
+    <path d="M190 205H1090M190 292H1090M190 379H875M1030 379H1090" stroke="#10283c" stroke-width="2"/>
+    <g font-size="18" font-weight="bold">
+      <text x="25" y="199">Human</text><text x="25" y="286">Mouse</text><text x="25" y="373">Third species</text>
+    </g>
+    <g font-size="15" fill="#465c6b">
+      <text x="25" y="219">Source</text><text x="951" y="382" text-anchor="middle">Map missing</text>
+    </g>
+    <g font-size="17" font-weight="bold" text-anchor="middle">
+      <rect x="205" y="402" width="180" height="36" rx="4" fill="#092858"/>
+      <rect x="428" y="402" width="180" height="36" rx="4" fill="#155f95"/>
+      <rect x="645" y="402" width="180" height="36" rx="4" fill="#b9eff4"/>
+      <rect x="859" y="402" width="180" height="36" rx="4" fill="#717171"/>
+      <text x="295" y="426" fill="white">3 species</text><text x="518" y="426" fill="white">2 species</text>
+      <text x="735" y="426">1 species</text><text x="949" y="426" fill="white">Unresolved</text>
+    </g>
+    <g font-size="15" fill="#375466" text-anchor="middle">
+      <text x="295" y="460">Both targets</text><text x="518" y="460">Mouse only</text>
+      <text x="735" y="460">Aligned, no target hit</text><text x="949" y="460">Incomplete comparison</text>
+    </g>
+    <text x="24" y="498" fill="#465c6b" font-size="15">Dashed lines mark aligned sequence. A flat track means no qualifying peak in the tested sample, not evolutionary loss.</text>
+  </g>
+</svg>

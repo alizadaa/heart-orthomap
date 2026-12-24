@@ -1,4 +1,4 @@
-"""Command-line count conversion and frozen-table audit."""
+"""Count conversion, mapping audits and ATAC accessibility comparisons."""
 import argparse
 import json
 from pathlib import Path
@@ -22,6 +22,12 @@ def main(argv=None):
         command.add_argument("--species", choices=("mouse", "zebrafish"), required=True)
         command.add_argument("--mapping", type=Path, help="Final TSV/TSV.GZ; default: frozen bundled pairwise release")
         command.add_argument("--out", type=Path, required=True, help="New output directory, never overwritten")
+    atac = sub.add_parser("atac", help="Build native peak sets and score accessibility sharing")
+    atac.add_argument("--config", type=Path, required=True, help="Chain or EPO comparison plan (JSON)")
+    atac.add_argument("--out", type=Path, required=True)
+    figures = sub.add_parser("plot-atac", help="Plot ATAC counts and fractions by source and cell type")
+    figures.add_argument("--summary", type=Path, required=True)
+    figures.add_argument("--out", type=Path, required=True)
     plots = sub.add_parser("plot-coverage", help="Compare same-pair mapping coverage TSVs")
     plots.add_argument("--coverage", nargs="+", type=Path, required=True)
     plots.add_argument("--out", type=Path, required=True)
@@ -46,6 +52,20 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.out.exists():
         parser.error("Output directory exists; choose a new path")
+    if args.command in ("atac", "plot-atac"):
+        try:
+            if args.command == "atac":
+                from .atac import run_atac
+                run_atac(args.config, args.out)
+            else:
+                from .atac_plots import plot_atac
+                plot_atac(args.summary, args.out)
+        except ImportError as error:
+            parser.error(f"{error}; install heart-orthomap with the [plots] extra")
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        print(json.dumps({"status": "completed", "output": str(args.out)}))
+        return
     if args.command == "plot-coverage":
         try:
             plot_coverage(args.coverage, args.out, perspective=args.perspective, scope=args.scope)

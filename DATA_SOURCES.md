@@ -1,5 +1,10 @@
 # Data Sources and Attribution
 
+For ATAC, see the [heart aggregate provenance and file checksums](docs/data/atac_heart.md).
+The tiny sequences, intervals and chain files in `examples/atac` are synthetic.
+Users supply their own native peak sets and assembly-specific alignments.
+No third-party genome alignments or individual-level ATAC data are bundled.
+
 Frozen mapping release: **19 October 2026**. Package code version: **0.1.0**.
 The bundled `manifest.json` records exact SHA256 hashes of upstream final tables
 and compact projections. No participant data, cell barcodes or expression

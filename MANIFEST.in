@@ -1,6 +1,6 @@
 include LICENSE DATA_SOURCES.md README.md
-recursive-include docs *.md *.png *.pdf *.json *.csv *.tsv.gz
-recursive-include examples *.py
+recursive-include docs *.md *.png *.svg *.pdf *.json *.csv *.tsv.gz *.tsv
+recursive-include examples *.py *.bed *.chain *.json *.sizes *.tsv
 recursive-include scripts *.py
 recursive-include tests *.py
 recursive-include validation *.py *.md *.json *.sha256

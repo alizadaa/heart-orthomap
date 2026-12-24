@@ -1,8 +1,34 @@
 # heart-orthomap
 
-Auditable, heart-focused mouse and zebrafish to human gene-feature conversion
-for single-cell RNA counts. Developed by **Azad Alizada**, **Riley lab**, with
+Compare **ATAC peak accessibility across species** or convert mouse and
+zebrafish single-cell RNA counts to human gene features.
+Developed by **Azad Alizada**, **Riley lab**, with
 the **CellTalk HHD (Human Heart Development) consortium**.
+
+[ATAC workflow](#atac-peak-conservation) | [Heart plots and counts](docs/data/atac_heart.md) |
+[RNA gene mapping](#mapping-overview) | [Install](#install)
+
+## ATAC Peak Conservation
+
+Build a native master peak set for each species. Compare matching cell types
+and then ask whether a peak is accessible in *any* tested target cell type.
+Use reciprocal liftOver chains or run a separate EPO alignment analysis.
+Missing alignments are never counted as species-specific accessibility.
+
+![How aligned peaks are counted across species, schematic](docs/figures/atac_workflow.svg)
+
+**Heart Multiome, human origin.** An existing hg38 to mm10 catalogue,
+summarized here by cell type. Of 269,086 human Epicardium peaks, 130,712
+(48.6%) have reciprocal mouse Epicardium support. The reverse comparison
+has its own denominator.
+
+![Counts and proportions of human peaks with mouse support](docs/figures/atac_human_same_stacked.svg)
+
+**[Step-by-step guide and three-species example](docs/ATAC.md)** |
+[Mouse-origin results and circular plots](docs/data/atac_heart.md) |
+[Aggregate TSV](docs/data/atac_heart.tsv)
+
+## RNA Gene Mapping
 
 This is a curated mapping resource and a count-conversion tool, not an
 integration algorithm or a claim that every orthology assignment is validated.
@@ -31,7 +57,8 @@ table. The bundled mouse projection contains all 25,768 edges. The fish feature
 projection contains 22,361 resolved edges and quarantines 645 rows for identifier
 review, including malformed and colliding IDs. `MYH6-myh6` is retained. See the
 [figure guide](docs/mapping_figures.md) and [methods](docs/METHODS.md) for exact
-denominators, cardinalities and evidence.
+denominators, cardinalities and evidence. These are gene statistics, not
+genomic alignments or counts of accessible intervals.
 
 ## Install
 

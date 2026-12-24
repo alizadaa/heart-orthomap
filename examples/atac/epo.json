@@ -1,0 +1,25 @@
+[
+  {
+    "method": "EPO",
+    "alignments": [
+      {
+        "species": "toy_human",
+        "assembly": "toyH",
+        "seq_region": "H",
+        "start": 11,
+        "end": 50,
+        "strand": 1,
+        "seq": "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT"
+      },
+      {
+        "species": "toy_mouse",
+        "assembly": "toyM",
+        "seq_region": "M",
+        "start": 21,
+        "end": 60,
+        "strand": 1,
+        "seq": "ACTTACTTACTTACTTACTTACTTACTTACTTACTTACTT"
+      }
+    ]
+  }
+]
