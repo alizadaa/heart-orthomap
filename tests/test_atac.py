@@ -76,6 +76,35 @@ class Comparisons(unittest.TestCase):
         self.assertEqual(self.table("evidence")[0]["aligned_bp"], "10")
         self.assertEqual(self.table("evidence")[0]["status"], "nonreciprocal")
 
+    def test_tied_reverse_only_cannot_create_source_specific_call(self):
+        (self.root / "hm.chain").write_text("chain 9 H 1000 + 0 600 M 1000 + 60 660 1\n600\n")
+        (self.root / "mh.chain").write_text(
+            "chain 9 M 1000 + 20 60 H 1000 + 10 50 2\n40\n"
+            "chain 9 M 1000 + 20 60 H 1000 + 15 55 3\n40\n")
+        self.execute()
+        self.assertEqual(self.table("evidence")[0]["status"], "ambiguous_reverse")
+        self.assertEqual(self.table("breadth")[0]["breadth"], "unresolved")
+        pair = self.table("pairs")[0]
+        self.assertEqual([pair[k] for k in ("forward_bp","reverse_bp","reciprocal_bp",
+                                           "ambiguous_reverse_bp","pass")], ["0","0","0","40","0"])
+
+    def test_tied_placements_do_not_pool_subthreshold_evidence(self):
+        y = ("Y", 0, 12)
+        p = project([y], [("a", 9, Block(y, ("X", 0, 12), "+")),
+                          ("b", 9, Block(y, ("X", 20, 32), "-"))])[y]
+        self.assertEqual(p.possible_reverse_bp(("X", 0, 32)), 12)
+        self.assertEqual(p.possible_reverse_bp(("Z", 0, 32)), 0)
+
+    def test_supported_partner_outweighs_reverse_ambiguity(self):
+        (self.root / "mh.chain").write_text(
+            "chain 9 M 1000 + 20 60 H 1000 + 10 50 1\n40\n"
+            "chain 9 M 1000 + 110 150 H 1000 + 10 50 2\n40\n"
+            "chain 9 M 1000 + 110 150 H 1000 + 15 55 3\n40\n")
+        self.execute()
+        first = self.table("evidence")[0]
+        self.assertEqual(first["status"], "supported")
+        self.assertEqual(json.loads(first["partner_ids"]), ["mouse:M:20-60"])
+
     def test_missing_map_reports_lower_bound(self):
         self.plan["maps"].pop()
         self.execute()
@@ -104,6 +133,19 @@ class Comparisons(unittest.TestCase):
         self.assertEqual([r["status"] for r in self.table("evidence")],
                          ["supported"] * 2 + ["missing_query"] * 10)
         self.assertEqual(self.table("pairs")[0]["reciprocal_bp"], "")
+
+    def test_epo_rejects_inconsistent_coverage(self):
+        header = "source_chrom\tsource_start\tsource_end\ttarget_chrom\ttarget_start\ttarget_end\tstrand\tmap_id\n"
+        run = "H\t10\t50\tM\t20\t60\t+\ta\n"
+        for i, (runs, coverage) in enumerate([("", "H\t10\t50\n"),
+                                             (run, "H\t10\t50\nH\t210\t250\n"),
+                                             (run, "H\t12\t50\n")]):
+            (self.root / "runs.tsv").write_text(header + runs)
+            (self.root / "queries.bed").write_text(coverage)
+            out = self.root / f"inconsistent_{i}"
+            with self.assertRaisesRegex(ValueError, "EPO"):
+                run_atac(self.root / "epo-plan.json", out)
+            self.assertFalse((out / "report.json").exists())
 
     def test_opposite_strands_and_ambiguity(self):
         x, y = ("X", 0, 50), ("Y", 10, 60)

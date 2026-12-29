@@ -1,5 +1,18 @@
 # Validation
 
+## ATAC patch 0.3.1
+
+The installed Python 3.12 package passed 70 regression tests and the
+105 checks in the separate conversion validation suite. Coverage
+includes reverse-only chain ties, a supported partner alongside an ambiguous
+one, opposite strands, nested and overlapping EPO queries, inconsistent
+coverage, and the three-species synthetic peak example. Tests validate
+software behavior, not heart locus equivalence. The [heart plots](data/atac_heart.md)
+summarize earlier catalogues. See the [ATAC guide](ATAC.md) before using
+source-only calls from 0.3.0.
+
+## Historical RNA validation
+
 Local validation date: **5 November 2026**. Code version: **0.1.1**.
 These checks validate conversion behavior, not the biological correctness of
 every orthology edge or a completed cross-species integration benchmark.

@@ -6,9 +6,13 @@ import csv
 import hashlib
 import json
 import re
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Iterable, NamedTuple
+
+from .peak_alignment import Block, Index, coherent
 
 
 class Interval(NamedTuple):
@@ -140,6 +144,50 @@ def _placements(block, query, assemblies, allow_unlabelled):
             yield placement
 
 
+def _shared_paths(groups):
+    """Group paths linked by an identical run, including links through a third query."""
+    owners = defaultdict(list)
+    for i, (_, path) in enumerate(groups):
+        for run in path:
+            owners[run].append(i)
+    while owners:
+        _, pending = owners.popitem()
+        seen = set()
+        observations = []
+        while pending:
+            i = pending.pop()
+            if i not in seen:
+                seen.add(i)
+                originals, path = groups[i]
+                observations.extend(originals)
+                for run in path:
+                    pending.extend(owners.pop(run, ()))
+        yield observations, path if len(seen) == 1 else _merge_paths(observations)
+
+
+def _merge_paths(group):
+    blocks = coherent(Block(run[:3], run[3:6], run[6]) for _, path in group for run in path)
+    # Coherence checks the base transforms. The union must also preserve each
+    # request's gaps: a second path cannot add paired bases inside its window.
+    index = Index(b.src for b in blocks)
+    for query, path in group:
+        paired = sum(min(end, query.end) - max(start, query.start)
+                     for _, start, end in index.query(query))
+        if paired != sum(run[2] - run[1] for run in path):
+            raise ValueError(f"distinct placements share an identical run but disagree at {query}")
+
+    # Keep each original window independently verifiable in the paired-run TSV.
+    cuts = sorted({pos for query, _ in group for pos in (query.start, query.end)})
+    result = []
+    for block in blocks:
+        chrom, start, end = block.src
+        for stop in cuts[bisect_right(cuts, start):bisect_left(cuts, end)] + [end]:
+            part = block.clip((chrom, start, stop))
+            result.append((*part.src, *part.dst, part.strand))
+            start = stop
+    return result
+
+
 def convert(responses: Iterable[tuple[Interval, list]], *, source_species: str,
             target_species: str, source_assembly: str, target_assembly: str,
             allow_unlabelled_assemblies: bool = False) -> Conversion:
@@ -149,7 +197,7 @@ def convert(responses: Iterable[tuple[Interval, list]], *, source_species: str,
     if len(assemblies) != 2:
         raise ValueError("source and target species must differ")
     coverage = set()
-    owners = {}
+    groups = []
     for index, (bounds, blocks) in enumerate(responses, 1):
         query = _query(*bounds)
         if not isinstance(blocks, list) or not blocks:
@@ -158,12 +206,7 @@ def convert(responses: Iterable[tuple[Interval, list]], *, source_species: str,
         for number, block in enumerate(blocks, 1):
             try:
                 for placement in _placements(block, query, assemblies, allow_unlabelled_assemblies):
-                    # Hash the complete ordered path, never just a block ID or chromosome pair.
-                    key = json.dumps([list(assemblies.items()), placement], separators=(",", ":"))
-                    map_id = "epo_" + hashlib.sha256(key.encode()).hexdigest()[:32]
-                    for run in placement:
-                        if owners.setdefault(run, map_id) != map_id:
-                            raise ValueError("distinct placements share an identical run; cannot assign it uniquely")
+                    groups.append(([(query, placement)], placement))
                     found = True
             except ValueError as exc:
                 raise ValueError(f"query {index}, block {number}: {exc}") from exc
@@ -172,8 +215,21 @@ def convert(responses: Iterable[tuple[Interval, list]], *, source_species: str,
         coverage.add(query)
     if not coverage:
         raise ValueError("no queries")
+    # Splitting at a query edge can expose a run identical to a shorter request.
+    # Each additional pass must combine groups, so this terminates.
+    while True:
+        merged = list(_shared_paths(groups))
+        if len(merged) == len(groups):
+            break
+        groups = merged
+    runs = []
+    for _, placement in groups:
+        # Hash the complete ordered path, never just a block ID or chromosome pair.
+        key = json.dumps([list(assemblies.items()), placement], separators=(",", ":"))
+        map_id = "epo_" + hashlib.sha256(key.encode()).hexdigest()[:32]
+        runs.extend(Run(*run, map_id) for run in placement)
     # Never union adjacent or overlapping requests into a larger, unqueried window.
-    return Conversion([Run(*run, owners[run]) for run in sorted(owners)], sorted(coverage))
+    return Conversion(sorted(runs), sorted(coverage))
 
 
 def _read(path, digest=None):

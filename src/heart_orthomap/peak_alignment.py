@@ -4,7 +4,7 @@ from collections import defaultdict
 import csv
 from dataclasses import dataclass
 import gzip
-from itertools import accumulate
+from itertools import accumulate, chain
 
 
 def op(path):
@@ -109,8 +109,9 @@ def chain_blocks(path, src_sizes, dst_sizes):
     check(seen and not active, "Empty or truncated chain file")
 
 
-def epo_blocks(path, src_sizes, dst_sizes):
+def epo_blocks(path, src_sizes, dst_sizes, queries):
     header = "source_chrom source_start source_end target_chrom target_start target_end strand map_id"
+    missing = {q for regions, _, _ in queries.data.values() for q in regions}
     with op(path) as stream:
         reader = csv.reader(stream, delimiter="\t")
         check(next(reader, None) == header.split(), "Invalid EPO paired-run header")
@@ -119,7 +120,11 @@ def epo_blocks(path, src_sizes, dst_sizes):
             dst = interval(d, x, y, dst_sizes)
             check(key and strand in ("+", "-") and src[2] - src[1] == dst[2] - dst[1],
                   "Invalid ungapped EPO run")
+            requests = [q for q in queries.query(src) if q[1] <= src[1] and q[2] >= src[2]]
+            check(requests, f"EPO run outside a successful query: {src}")
+            missing.difference_update(requests)
             yield key, 0, Block(src, dst, strand)
+    check(not missing, f"{len(missing)} EPO queries without paired runs")
 
 
 def length(regions):
@@ -156,6 +161,12 @@ class Placement:
     status: str
     blocks: tuple = ()
     ids: tuple = ()
+    alternatives: tuple = ()
+
+    def possible_reverse_bp(self, source):
+        # Never combine bases from different tied chains into one qualifying hit.
+        return max((length(c.src for b in runs if (c := b.flip().clip(source)))
+                    for runs in self.alternatives), default=0)
 
     @property
     def bp(self):
@@ -193,7 +204,7 @@ def project(peaks, stream, queried=None):
             if len(distinct) == 1:
                 result[peak] = Placement("mapped", distinct.pop(), ids)
             else:
-                result[peak] = Placement("ambiguous", (), ids)
+                result[peak] = Placement("ambiguous", (), ids, tuple(sorted(distinct)))
     return result
 
 
@@ -215,7 +226,7 @@ def candidates(forward, reverse, bidirectional=True):
     for maps, other, flip in directions:
         index = Index(other)
         for peak, placement in maps.items():
-            for block in placement.blocks:
+            for block in chain(placement.blocks, *placement.alternatives):
                 for match in index.query(block.dst):
                     a, b = (match, peak) if flip else (peak, match)
                     result[a].add(b)

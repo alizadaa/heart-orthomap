@@ -110,7 +110,8 @@ def compare(places, target, group, hits, minimum, method, tag):
         return placement.status, []
     matched = []
     observed = False
-    for other, (forward, reverse, reciprocal) in partners:
+    ambiguous = False
+    for other, (forward, reverse, reciprocal), possible in partners:
         samples = sorted(target.peaks[other] & allowed)
         if not samples:
             continue
@@ -119,11 +120,16 @@ def compare(places, target, group, hits, minimum, method, tag):
             matched.append(key(target.name, other))
         if max(forward, reverse) >= minimum:
             observed = True
+        if possible >= minimum:
+            ambiguous = True
         hits.writerow(tag + [key(target.name, other),
                        forward, reverse if method == "chain" else "",
-                       reciprocal if method == "chain" else "", int(passed), json.dumps(samples)])
+                       reciprocal if method == "chain" else "", int(passed), json.dumps(samples),
+                       possible if method == "chain" else ""])
     if matched:
         return "supported", matched
+    if ambiguous:
+        return "ambiguous_reverse", []
     if observed:
         return "nonreciprocal", []
     if placement.status != "mapped":
@@ -151,11 +157,13 @@ def align(source, target, spec, get, method):
         right = project(target.peaks, chain_blocks(reverse, target.sizes, source.sizes))
     else:
         coverage = Index(p for p, _, _ in bed(get(spec["queries"]), source.sizes))
-        left = project(source.peaks, epo_blocks(get(spec["runs"]), source.sizes, target.sizes), coverage)
+        runs = epo_blocks(get(spec["runs"]), source.sizes, target.sizes, coverage)
+        left = project(source.peaks, runs, coverage)
         right = dict.fromkeys(target.peaks, Placement("not_required"))
     observed = candidates(left, right, bidirectional=method == "chain")
     for peak, mapping in left.items():
-        pairs = [(other, metrics(peak, other, mapping, right[other]))
+        pairs = [(other, metrics(peak, other, mapping, right[other]),
+                  right[other].possible_reverse_bp(peak))
                  for other in sorted(observed.pop(peak, ()))]
         yield peak, (mapping, pairs)
 
@@ -212,7 +220,7 @@ HEADERS = {
     "master": "peak_id species assembly chrom start end sample_ids cell_types stages",
     "calls": "peak_id sample_id cell_type stage bed_line bed_extra_fields",
     "blocks": "peak_id target source_chrom source_start source_end target_chrom target_start target_end strand",
-    "pairs": "peak_id cell_type scope target partner_id forward_bp reverse_bp reciprocal_bp pass target_sample_ids",
+    "pairs": "peak_id cell_type scope target partner_id forward_bp reverse_bp reciprocal_bp pass target_sample_ids ambiguous_reverse_bp",
     "evidence": "peak_id cell_type scope target status aligned_bp mapping_ids partner_ids",
     "breadth": "peak_id cell_type scope panel breadth minimum_supported supported_species",
     "summary": "source scope cell_type panel breadth count total fraction",

@@ -107,7 +107,11 @@ and does not use its default minMatch setting.
    default 20. Two overlapping spans alone do not suffice. This is coordinate
    agreement, not necessarily nucleotide identity.
 4. A valid partner is sufficient. Without one, an overlap reaching the cutoff
-   in only one direction or failing exact reciprocity is unresolved.
+   in only one direction or failing exact reciprocity is unresolved. If a
+   tied reverse placement could reach the threshold, the status is
+   `ambiguous_reverse`. No tied placement is counted as a match. In
+   `pairs.tsv.gz`, `ambiguous_reverse_bp` is the largest overlap for any
+   single tied reverse chain, never a sum over alternative placements.
 
 **EPO analysis.** Follow the [offline EPO recipe](epo_input.md). This is a
 separate one-way test of shared accessibility at aligned bases. Default: at
@@ -115,6 +119,11 @@ least one paired bp in a native target peak. Do not pool these calls with
 the chain analysis. For sensitivity, rerun in separate folders with 20, 50 or
 100 bp per partner. Verify the target assembly; a GRCm39 alignment does not
 match mm10 peaks. Not every alignment set spans every species.
+
+**Upgrading from 0.3.0:** rerun chain comparisons before interpreting
+source-only peaks. A reverse-only candidate could previously disappear
+when two distinct reverse placements tied. Use a fresh output directory.
+The historical heart catalogue plots are not reanalyses by this package.
 
 ## 4. Scale to multiple species
 

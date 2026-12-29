@@ -10,6 +10,11 @@ the **CellTalk HHD (Human Heart Development) consortium**.
 
 ## ATAC Peak Conservation
 
+**0.3.1:** Re-run 0.3.0 chain analyses before treating peaks as source-only.
+Ambiguous reverse hits now remain unresolved, and EPO inputs are checked
+against their query coverage. See [how evidence is counted](docs/ATAC.md#3-choose-one-alignment-analysis)
+and the [validation report](docs/VALIDATION.md).
+
 Build a native master peak set for each species. Compare matching cell types
 and then ask whether a peak is accessible in *any* tested target cell type.
 Use reciprocal liftOver chains or run a separate EPO alignment analysis.

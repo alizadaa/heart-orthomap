@@ -89,6 +89,37 @@ class EpoTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "share an identical run"):
             paired(SOURCE, TARGET, dict(TARGET, seq="ATC-GN"))
 
+    def test_nested_queries_deduplicate_clipped_gapped_paths(self):
+        inner = Interval("scaf_1", 11, 15)
+        for strand in (1, -1):
+            target = dict(TARGET, strand=strand)
+            rows = [(q, [block(SOURCE, target)]) for q in (QUERY, inner)]
+            result = convert(rows, **PINS)
+            self.assertEqual(result, convert(rows[::-1], **PINS))
+            self.assertEqual(result, convert(rows * 2, **PINS))
+            self.assertEqual(result.coverage, [QUERY, inner])
+            self.assertEqual(len({r.map_id for r in result.runs}), 1)
+            targets = [20, 21, 23, 24] if strand == 1 else [24, 23, 21, 20]
+            self.assertEqual([r[:-1] for r in result.runs], [
+                ("scaf_1", s, s + 1, "Z", t, t + 1, "+" if strand == 1 else "-")
+                for s, t in zip([10, 11, 12, 14], targets)
+            ])
+
+    def test_partial_overlap_preserves_both_flanks_and_query_boundaries(self):
+        left, right = Interval("scaf_1", 10, 13), Interval("scaf_1", 12, 15)
+        rows = [(q, [block(SOURCE, TARGET)]) for q in (left, right)]
+        result = convert(rows, **PINS)
+        self.assertEqual(result, convert(reversed(rows), **PINS))
+        self.assertEqual(result.runs, paired(SOURCE, TARGET).runs)
+        self.assertEqual(result.coverage, [left, right])
+
+    def test_overlapping_queries_cannot_hide_a_conflicting_gap(self):
+        rows = [(QUERY, [block(SOURCE, TARGET)]),
+                (Interval("scaf_1", 10, 14), [block(SOURCE, dict(TARGET, seq="ATC-GN"))])]
+        for responses in (rows, rows[::-1]):
+            with self.assertRaisesRegex(ValueError, "share an identical run"):
+                convert(responses, **PINS)
+
     def test_assembly_pins(self):
         unlabelled = {k: v for k, v in SOURCE.items() if k != "assembly"}
         with self.assertRaisesRegex(ValueError, "missing assembly"):
@@ -183,3 +214,15 @@ class EpoCliTests(unittest.TestCase):
         path.write_text(header + rows + digest + "\n")
         main(self.common + args)
         self.assertEqual(self.bed.read_text(), "scaf_1\t10\t12\nscaf_1\t12\t15\n")
+
+    def test_overlapping_manifest(self):
+        path = self.root / "queries.tsv"
+        digest = hashlib.sha256(self.raw.read_bytes()).hexdigest()
+        path.write_text("source_chrom\tsource_start\tsource_end\tpath\tsha256\n"
+                        f"scaf_1\t11\t15\texample.json\t{digest}\n"
+                        f"scaf_1\t10\t15\texample.json\t{digest}\n")
+        main(self.common + ["--manifest", str(path)])
+        lines = self.runs.read_text().splitlines()
+        self.assertEqual([line.split("\t")[1:3] for line in lines[1:]],
+                         [["10", "11"], ["11", "12"], ["12", "13"], ["14", "15"]])
+        self.assertEqual(self.bed.read_text(), "scaf_1\t10\t15\nscaf_1\t11\t15\n")

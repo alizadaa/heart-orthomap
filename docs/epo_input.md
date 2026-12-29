@@ -64,7 +64,14 @@ source_chrom	source_start	source_end	target_chrom	target_start	target_end	strand
    direction. A single successful query must span the entire source peak.
    Overlapping identical base projections are not counted twice; conflicting
    projections, strands, chromosomes or non-collinear runs are unresolved.
-7. Check `forward_bp` per native partner and the full evidence table.
+7. With 0.3.1, overlapping requests that share identical gapped runs are
+   reconciled only if the base projections and gaps agree. The original
+   query boundaries remain separate. Every run must be contained in a
+   successful query, and each query must contain a run. An empty runs file
+   or inconsistent coverage fails the comparison, not a no-alignment call.
+   These checks cannot detect all partially truncated inputs. Keep the
+   original response digests and regenerate both files together.
+8. Check `forward_bp` per native partner and the full evidence table.
    A 1 bp overlap is a permissive screen, not sequence identity. Compare
    stricter cutoffs on the same peak universe. For chain vs EPO sensitivity
    compare only matched builds, assay definitions and evaluable loci. The
