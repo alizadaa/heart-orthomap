@@ -3,10 +3,11 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from .convert import raw_counts, _feature_axis
+from .convert import _feature_axis, raw_counts, require_rna_features
 
 
 def _profiles(adata, groups, layer, feature_key, min_cells):
+    require_rna_features(adata)
     matrix = raw_counts(adata.X if layer is None else adata.layers[layer])
     ids = _feature_axis(adata, feature_key, False)
     if isinstance(groups, pd.Series):
@@ -30,6 +31,11 @@ def _profiles(adata, groups, layer, feature_key, min_cells):
     normalized = sparse.diags(10000 / library) @ matrix
     profiles = (weights @ normalized).toarray()
     return pd.DataFrame(np.log1p(profiles), index=labels, columns=ids), {label: count_lookup[label] for label in labels}
+
+
+def _near_constant(profile):
+    # Unequal group sizes can leave roundoff in otherwise identical CP10K means.
+    return np.ptp(profile) <= 1e-12 * np.max(np.abs(profile))
 
 
 def expression_similarity_scores(source, reference, mapping, *, source_groups, reference_groups,
@@ -57,10 +63,12 @@ def expression_similarity_scores(source, reference, mapping, *, source_groups, r
         if edge.source_id not in left or edge.target_id not in right:
             continue
         x, y = left.loc[common, edge.source_id].to_numpy(), right.loc[common, edge.target_id].to_numpy()
-        constant = np.ptp(x) == 0 or np.ptp(y) == 0
-        x, y = x - x.mean(), y - y.mean()
-        denominator = np.linalg.norm(x) * np.linalg.norm(y)
-        score = float(np.clip(x @ y / denominator, -1, 1)) if denominator > 0 and not constant else np.nan
+        score = np.nan
+        if not (_near_constant(x) or _near_constant(y)):
+            x, y = x - x.mean(), y - y.mean()
+            denominator = np.linalg.norm(x) * np.linalg.norm(y)
+            if denominator > 0:
+                score = float(np.clip(x @ y / denominator, -1, 1))
         rows.append({"source_id": edge.source_id, "target_id": edge.target_id,
                      "expression_similarity": score, "matched_groups": len(common)})
     result = pd.DataFrame(rows, columns=["source_id", "target_id", "expression_similarity", "matched_groups"])

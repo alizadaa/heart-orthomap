@@ -2,10 +2,16 @@
 
 ## Scope and Frozen Data
 
-Version 0.1 converts mouse or zebrafish RNA gene features to human using a
-frozen, human-anchored curated graph. It does not perform cross-species
-integration, infer cell lineage, change cell annotations, or project ATAC peaks.
-Chicken and rat are not part of this first packaged data release.
+The pairwise converter maps mouse or zebrafish RNA features to human using a
+frozen, human-anchored curated graph. For the separate RNA panel workflow
+(including chicken and rat), Seurat CCA and ATAC projection, see
+[reproduction instructions](REPRODUCE.md).
+
+Use RNA-only inputs. When present, var columns `feature_type`, `feature_types`
+and `modality` must only contain Gene Expression, GEX or RNA (case insensitive).
+Without them the user must verify that no ATAC or other non-RNA counts enter
+the denominator. In expression similarity scoring a group profile with range
+at most 1e-12 times its largest absolute value has undefined correlation (NaN).
 
 The human-mouse graph preserves the original Ensembl stable-ID edge set.
 For each human gene, direct ZFIN human-zebrafish orthologs take priority; only
@@ -62,6 +68,7 @@ Many2Many relationships.
 
 Stable Ensembl IDs are preferred. Exact source symbols may be used only when
 they identify one stable source gene; no uppercasing or alias guessing occurs.
+Ambiguity is checked for requested symbols only, using the full resolved graph.
 Optional Ensembl version stripping is explicit, and resulting collisions fail.
 Missing or multiple feature IDs are quarantined, not expanded into extra genes.
 

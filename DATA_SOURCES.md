@@ -1,5 +1,11 @@
 # Data Sources and Attribution
 
+The additional chicken and rat ID pairs in `examples/maps` derive from Ensembl
+Compara release 116, human BioMart homolog tables. [Panel map builder](scripts/panel_maps.py)
+records the original TSV hashes. Both species are direct matches to human,
+filtered by both graph degrees before measuring expression. This is not an
+all-pairs clique. See the [replication notes](docs/REPRODUCE.md).
+
 For ATAC, see the [heart aggregate provenance and file checksums](docs/data/atac_heart.md).
 The tiny sequences, intervals and chain files in `examples/atac` are synthetic.
 Users supply their own native peak sets and assembly-specific alignments.

@@ -19,6 +19,9 @@ heart-orthomap plot-atac --summary demo-peaks/summary.tsv --out demo-plots
 
 [Input plan](../examples/atac/plan.json) | [Measured heart results](data/atac_heart.md)
 
+For the real human and mouse inputs, see [heart BED extraction and chain plan](HEART_BEDS.md)
+or [replay the archived calls](HEART_REPLAY.md). These answer different questions.
+
 **Synthetic three-species check.** Six fictional human intervals, one forward
 and one reverse-strand target genome. These are toy coordinates, not a heart
 result or evidence of conservation in a third species.

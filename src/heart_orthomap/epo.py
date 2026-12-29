@@ -12,7 +12,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Iterable, NamedTuple
 
-from .peak_alignment import Block, Index, coherent
+from .peak_alignment import Block, coherent
 
 
 class Interval(NamedTuple):
@@ -144,6 +144,42 @@ def _placements(block, query, assemblies, allow_unlabelled):
             yield placement
 
 
+def _validate_overlaps(responses):
+    """Every active request must report the same set of base transforms, gaps included."""
+    events = defaultdict(list)
+    for i, (query, paths) in enumerate(responses):
+        events[query.chrom, query.start].append((i, None, 1))
+        events[query.chrom, query.end].append((i, None, -1))
+        for path in paths:
+            for run in path:
+                transform = Block(run[:3], run[3:6], run[6]).transform()
+                events[query.chrom, run[1]].append((i, transform, 1))
+                events[query.chrom, run[2]].append((i, transform, -1))
+
+    # Count each (transform, request) once, even for duplicate or overlapping
+    # blocks. Between endpoints agreement means every possible pair is present.
+    active = defaultdict(dict)
+    windows = pairs = 0
+    for chrom, pos in sorted(events):
+        for i, transform, delta in events[chrom, pos]:
+            if transform is None:
+                windows += delta
+                continue
+            owners = active[transform]
+            count = owners.get(i, 0)
+            if not count:
+                pairs += 1
+            if count + delta:
+                owners[i] = count + delta
+            else:
+                pairs -= 1
+                del owners[i]
+                if not owners:
+                    del active[transform]
+        if pairs != windows * len(active):
+            raise ValueError(f"overlapping EPO queries disagree on gaps or placements at {chrom}:{pos}")
+
+
 def _shared_paths(groups):
     """Group paths linked by an identical run, including links through a third query."""
     owners = defaultdict(list)
@@ -167,14 +203,8 @@ def _shared_paths(groups):
 
 def _merge_paths(group):
     blocks = coherent(Block(run[:3], run[3:6], run[6]) for _, path in group for run in path)
-    # Coherence checks the base transforms. The union must also preserve each
-    # request's gaps: a second path cannot add paired bases inside its window.
-    index = Index(b.src for b in blocks)
-    for query, path in group:
-        paired = sum(min(end, query.end) - max(start, query.start)
-                     for _, start, end in index.query(query))
-        if paired != sum(run[2] - run[1] for run in path):
-            raise ValueError(f"distinct placements share an identical run but disagree at {query}")
+    if not blocks:
+        raise ValueError("distinct placements share an identical run but disagree")
 
     # Keep each original window independently verifiable in the paired-run TSV.
     cuts = sorted({pos for query, _ in group for pos in (query.start, query.end)})
@@ -197,24 +227,35 @@ def convert(responses: Iterable[tuple[Interval, list]], *, source_species: str,
     if len(assemblies) != 2:
         raise ValueError("source and target species must differ")
     coverage = set()
-    groups = []
+    requests = []
     for index, (bounds, blocks) in enumerate(responses, 1):
         query = _query(*bounds)
         if not isinstance(blocks, list) or not blocks:
             raise ValueError(f"query {index}: expected a nonempty EPO JSON array, not an API error")
-        found = False
+        paths = set()
         for number, block in enumerate(blocks, 1):
             try:
                 for placement in _placements(block, query, assemblies, allow_unlabelled_assemblies):
-                    groups.append(([(query, placement)], placement))
-                    found = True
+                    paths.add(tuple(placement))
             except ValueError as exc:
                 raise ValueError(f"query {index}, block {number}: {exc}") from exc
-        if not found:
+        if not paths:
             raise ValueError(f"query {index}: no paired bases for requested species; coverage unresolved")
+        # Distinct alternatives sharing a run within one response cannot be
+        # assigned an unambiguous path ID. Separate blocks need not span the query.
+        if len(paths) > 1:
+            owners = {}
+            for path in paths:
+                for run in path:
+                    if owners.setdefault(run, path) is not path:
+                        raise ValueError(f"distinct placements share an identical run but disagree at {query}")
+        requests.append((query, paths))
         coverage.add(query)
     if not coverage:
         raise ValueError("no queries")
+    if len(requests) > 1:
+        _validate_overlaps(requests)
+    groups = [([(query, path)], path) for query, paths in requests for path in paths]
     # Splitting at a query edge can expose a run identical to a shorter request.
     # Each additional pass must combine groups, so this terminates.
     while True:

@@ -19,6 +19,10 @@ jobs:
       - run: python -B validation/run_validation.py --self-check
       - run: python -B validation/run_validation.py --installed
       - run: python examples/convert_toy.py --out /tmp/heart-orthomap-example
+      - run: python scripts/panel_maps.py
+      - run: python examples/rna_demo.py --out /tmp/panels
+      - run: python scripts/rebuild_heart_atac.py --list-sources
+      - run: python scripts/heart_beds.py --list-sources
       - run: heart-orthomap audit --species mouse --out /tmp/mouse-audit
       - run: heart-orthomap audit --species zebrafish --out /tmp/fish-audit
       - run: heart-orthomap atac --config examples/atac/plan.json --out /tmp/peak-demo

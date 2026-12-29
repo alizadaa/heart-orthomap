@@ -26,6 +26,15 @@ def paired(*records, query=QUERY, **options):
     return convert([(query, [block(*records)])], **(PINS | options))
 
 
+def segment(start, seq, strand=1, shift=0, chrom="Z"):
+    """A forward-source block with a fixed target transform on either strand."""
+    size = len(seq.replace("-", ""))
+    lo = (100 + start if strand == 1 else 100 - start - size) + shift
+    return block(dict(SOURCE, start=start + 1, end=start + len(seq), seq="A" * len(seq)),
+                 dict(TARGET, seq_region=chrom, start=lo + 1, end=lo + size,
+                      strand=strand, seq=seq))
+
+
 class EpoTests(unittest.TestCase):
     def test_gaps_clipped_on_source_and_reverse_target(self):
         query = Interval("scaf_1", 11, 17)
@@ -117,8 +126,46 @@ class EpoTests(unittest.TestCase):
         rows = [(QUERY, [block(SOURCE, TARGET)]),
                 (Interval("scaf_1", 10, 14), [block(SOURCE, dict(TARGET, seq="ATC-GN"))])]
         for responses in (rows, rows[::-1]):
-            with self.assertRaisesRegex(ValueError, "share an identical run"):
+            with self.assertRaisesRegex(ValueError, "disagree"):
                 convert(responses, **PINS)
+
+    def test_overlap_without_identical_run_rejects_extra_bases_or_changed_placement(self):
+        left, right = Interval("scaf_1", 0, 10), Interval("scaf_1", 3, 13)
+        for strand in (1, -1):
+            whole = segment(0, "A" * 10, strand)
+            other = segment(3, "A" * 10, strand)
+            for first, second in [
+                (segment(0, "AAAAA-----", strand), other),
+                (segment(0, "AAA-------", strand), other),  # no paired overlap
+                (whole, segment(3, "A" * 10, strand, shift=1)),
+                (whole, segment(3, "A" * 10, -strand)),
+                (whole, segment(3, "A" * 10, strand, chrom="W")),
+            ]:
+                rows = [(left, [first]), (right, [second])]
+                for order in (rows, rows[::-1]):
+                    with self.subTest(order=order), self.assertRaisesRegex(ValueError, "disagree"):
+                        convert(order, **PINS)
+
+    def test_overlap_compares_complete_responses_including_split_blocks(self):
+        for strand in (1, -1):
+            left = (Interval("scaf_1", 0, 10), [segment(0, "A" * 10, strand)])
+            right = (Interval("scaf_1", 3, 13),
+                     [segment(3, "AAA", strand), segment(6, "A" * 7, strand)])
+            self.assertEqual(convert([left, right], **PINS), convert([right, left], **PINS))
+            # One block contains two runs; the other response splits them across blocks.
+            gapped = (left[0], [segment(0, "AAAAA--AAA", strand)])
+            split = (Interval("scaf_1", 0, 12),
+                     [segment(0, "AAAAA", strand),
+                      segment(7, "AAAAA", strand, shift=-2 * strand)])
+            self.assertEqual(convert([gapped, split], **PINS), convert([split, gapped], **PINS))
+
+    def test_duplicate_windows_compare_distinct_placement_sets(self):
+        q = Interval("scaf_1", 0, 10)
+        a, b = segment(0, "A" * 10), segment(0, "A" * 10, shift=1)
+        rows = [(q, [a, a, b]), (q, [a, b])]
+        self.assertEqual(len(convert(rows, **PINS).runs), 2)
+        with self.assertRaisesRegex(ValueError, "disagree"):
+            convert([rows[0], (q, [a])], **PINS)
 
     def test_assembly_pins(self):
         unlabelled = {k: v for k, v in SOURCE.items() if k != "assembly"}
@@ -156,8 +203,7 @@ class EpoTests(unittest.TestCase):
 
     def test_query_boundaries_are_not_unioned(self):
         queries = [Interval("scaf_1", 10, 12), Interval("scaf_1", 12, 15), Interval("scaf_1", 14, 18)]
-        result = convert([(q, [block(SOURCE, dict(TARGET, seq="ATCG-N", seq_region=str(q.start)))])
-                          for q in reversed(queries)], **PINS)
+        result = convert([(q, [block(SOURCE, TARGET)]) for q in reversed(queries)], **PINS)
         self.assertEqual(result.coverage, queries)
         self.assertFalse(any(q.start <= 11 and q.end >= 13 for q in result.coverage))
 

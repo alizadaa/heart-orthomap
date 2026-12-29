@@ -9,6 +9,7 @@ import pandas as pd
 from scipy import sparse
 
 from heart_orthomap import MappingTable, convert_anndata, expression_similarity_scores, load_mapping, mapping_coverage
+from heart_orthomap.convert import require_rna_features
 
 
 def fixture():
@@ -241,6 +242,56 @@ class ConversionTests(unittest.TestCase):
         result = convert_anndata(data, table, feature_key="symbols", feature_type="symbol")
         self.assertEqual(result.adata.var_names.tolist(), ["h2"])
 
+    def test_symbol_ambiguity_is_local_but_degrees_are_global(self):
+        data, table = fixture()
+        edges = table.edges.copy()
+        edges["source_symbol"] = edges.source_symbol.replace({"M2": "Shared", "M4": "Shared", "M3": "Myh6"})
+        table = MappingTable(edges, "mouse")
+        data = data[:, ["m1", "m3"]].copy()
+        stable = convert_anndata(data, table)
+        data.var_names = ["M1", "Myh6"]
+        result = convert_anndata(data, table, feature_type="symbol")
+        self.assertEqual(result.adata.var_names.tolist(), ["h2"])
+        np.testing.assert_array_equal(result.adata.X.toarray(), [[4], [5]])
+        self.assertEqual(result.decisions.set_index("source_id").loc["m1", "target_degree"], 2)
+        self.assertEqual(result.report["candidate_graph_sha256"], stable.report["candidate_graph_sha256"])
+        data.var_names = ["Shared", "Myh6"]
+        with self.assertRaisesRegex(ValueError, "not unique stable IDs"):
+            convert_anndata(data, table, feature_type="symbol", source_ambiguity="drop")
+
+    def test_mixed_features_rejected_before_library_sizes_and_scoring(self):
+        _, table = fixture()
+        rna = ad.AnnData(X=sparse.csr_matrix([[1, 9], [2, 8], [3, 7]]),
+                         var=pd.DataFrame(index=["m3", "other"]))
+        rna.layers["counts"] = rna.X.copy()
+        rna.var["feature_types"] = "Gene Expression"
+        reference = rna.copy()
+        reference.var_names = ["h2", "other"]
+        mixed = ad.AnnData(X=sparse.csr_matrix([[1, 9, 0], [2, 8, 20], [3, 7, 90]]),
+                           var=pd.DataFrame(index=["m3", "other", "chr1:1-1000"]))
+        mixed.layers["counts"] = mixed.X.copy()
+        mixed.var["feature_types"] = pd.Categorical(["Gene Expression", "Gene Expression", "Peaks"])
+        groups = ["a", "b", "c"]
+        np.testing.assert_array_equal(convert_anndata(rna, table).adata.obs.heart_orthomap_input_library_size,
+                                      [10, 10, 10])
+        with self.assertRaisesRegex(ValueError, "RNA"):
+            convert_anndata(mixed, table)
+        for left, right in ((mixed, reference), (rna, mixed)):
+            with self.assertRaisesRegex(ValueError, "RNA"):
+                expression_similarity_scores(left, right, table, source_groups=groups,
+                                             reference_groups=groups, min_cells=1)
+
+    def test_rna_feature_annotations(self):
+        data, _ = fixture()
+        for key in ("feature_types", "feature_type", "modality"):
+            with self.subTest(key=key):
+                data.var[key] = ["RNA", "GEX", "Gene Expression", "rna", "gex"]
+                require_rna_features(data)
+                data.var[key] = ["RNA"] * 4 + ["ATAC"]
+                with self.assertRaisesRegex(ValueError, "RNA"):
+                    require_rna_features(data)
+                del data.var[key]
+
     def test_version_stripping_collision_fails(self):
         data, table = fixture()
         data.var_names = ["ENSMUSG1.1", "ENSMUSG1.2", "m3", "m4", "unmapped"]
@@ -257,6 +308,28 @@ class ConversionTests(unittest.TestCase):
         result = expression_similarity_scores(source, reference, mapping, source_groups=["g1", "g2", "g3"],
             reference_groups=["g1", "g2", "g3"], min_cells=1)
         self.assertTrue(np.isnan(result.expression_similarity.iloc[0]))
+
+    def test_unequal_group_sizes_do_not_turn_roundoff_into_correlation(self):
+        _, table = fixture()
+        sizes = (10, 20, 30)
+        groups = np.repeat(["a", "b", "c"], sizes)
+        source = ad.AnnData(X=sparse.csr_matrix(np.repeat([[1, 1, 8], [1, 2, 7], [1, 4, 5]], sizes, axis=0)),
+                            var=pd.DataFrame(index=["m1", "m2", "other"]))
+        source.layers["counts"] = source.X.copy()
+        reference = ad.AnnData(X=sparse.csr_matrix([[1, 9]] * len(groups)),
+                               var=pd.DataFrame(index=["h1", "other"]))
+        reference.layers["counts"] = reference.X.copy()
+        kwargs = dict(source_groups=groups, reference_groups=groups)
+        scores = expression_similarity_scores(source, reference, table, **kwargs)
+        self.assertEqual(len(scores), 2)
+        self.assertTrue(scores.expression_similarity.isna().all())
+        with self.assertRaisesRegex(ValueError, "Missing comparison scores"):
+            convert_anndata(source, table, strategy="best_expression", scores=scores, min_score=.95)
+
+        reference.layers["counts"] = sparse.csr_matrix(np.repeat([[1, 9], [2, 8], [4, 6]], sizes, axis=0))
+        scores = expression_similarity_scores(source, reference, table, **kwargs).set_index("source_id")
+        self.assertTrue(np.isnan(scores.loc["m1", "expression_similarity"]))
+        self.assertAlmostEqual(scores.loc["m2", "expression_similarity"], 1.)
 
     def test_groups_and_score_provenance(self):
         data, table = fixture()

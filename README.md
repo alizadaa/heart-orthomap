@@ -1,12 +1,22 @@
 # heart-orthomap
 
-Compare **ATAC peak accessibility across species** or convert mouse and
-zebrafish single-cell RNA counts to human gene features.
+Compare **ATAC peak accessibility**, **integrate RNA counts with Seurat CCA**
+and screen for shared cell-type enrichment across species.
 Developed by **Azad Alizada**, **Riley lab**, with
 the **CellTalk HHD (Human Heart Development) consortium**.
 
 [ATAC workflow](#atac-peak-conservation) | [Heart plots and counts](docs/data/atac_heart.md) |
 [RNA gene mapping](#mapping-overview) | [Install](#install)
+
+**[Start here: reproduce a workflow](docs/REPRODUCE.md)**. The source checkout
+includes a one-command three- and five-species RNA test, human-anchored maps
+for mouse, zebrafish, chicken and rat, and a [heart ATAC catalogue replay](docs/HEART_REPLAY.md).
+The scripts and companion data are in this checkout, not the v0.3.1 wheel.
+
+**Update from v0.3.1:** Reconvert overlapping EPO responses from JSON.
+Inconsistent gaps could previously produce false overlaps. Recompute expression
+scores for flat profiles or mixed-modality inputs using only RNA. Unique source
+symbols are no longer rejected because of unrelated ambiguous symbols.
 
 ## ATAC Peak Conservation
 
@@ -35,8 +45,8 @@ has its own denominator.
 
 ## RNA Gene Mapping
 
-This is a curated mapping resource and a count-conversion tool, not an
-integration algorithm or a claim that every orthology assignment is validated.
+The pairwise converter is distinct from the [multispecies panel](docs/RNA_PANEL.md)
+and the downstream Seurat integration. Mapping does not validate every orthology assignment.
 The frozen 19 October 2026 release preserves the original human-mouse links
 and prioritizes direct ZFIN human-zebrafish curation, with archived Ensembl
 fallback. It includes the ZFIN-supported human `MYH6` to zebrafish `myh6`

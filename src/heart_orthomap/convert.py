@@ -25,6 +25,17 @@ class ConversionResult:
     report: dict
 
 
+def require_rna_features(adata):
+    """Validate declared feature modalities without subsetting the native RNA axis."""
+    for key in ("feature_types", "feature_type", "modality"):
+        if key not in adata.var:
+            continue
+        labels = adata.var[key].astype("string").str.strip().str.casefold()
+        if not labels.isin(["gene expression", "gex", "rna"]).all():
+            raise ValueError(f"RNA-only input required: .var[{key!r}] contains non-RNA or unknown "
+                             "feature types. Supply the full native Gene Expression axis without peaks.")
+
+
 def raw_counts(matrix):
     if sparse.issparse(matrix):
         if not getattr(matrix, "has_canonical_format", True):
@@ -54,13 +65,6 @@ def _feature_axis(adata, feature_key, strip_versions):
     if not ids.is_unique:
         raise ValueError("Duplicate input features are not silently merged, including version-stripped collisions")
     return ids
-
-
-def _resolve_symbols(edges):
-    candidates = edges.loc[edges.source_symbol.ne("")].copy()
-    if candidates.groupby("source_symbol").source_id.nunique().gt(1).any():
-        raise ValueError("Source symbols are not unique stable IDs; use Ensembl features")
-    return candidates
 
 
 def _nucleotide_scores(scores, edges):
@@ -116,6 +120,7 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
         raise ValueError("Feature/output IDs must be ensembl or symbol")
     if not adata.obs_names.is_unique:
         raise ValueError("Cell barcodes must be unique; no automatic renaming")
+    require_rna_features(adata)
     if counts_layer is not None and counts_layer not in adata.layers:
         raise ValueError("Count layer missing; pass counts_layer=None explicitly for raw X")
     matrix = raw_counts(adata.X if counts_layer is None else adata.layers[counts_layer])
@@ -123,10 +128,10 @@ def convert_anndata(adata, mapping: MappingTable, *, strategy="one2one", counts_
     edges = _canonical(mapping.edges)
     graph_sha = _graph_sha256(edges)
     nucleotide = _nucleotide_scores(nucleotide_scores, edges) if nucleotide_scores is not None else None
-    if feature_type == "symbol":
-        edges = _resolve_symbols(edges)
     lookup = "source_id" if feature_type == "ensembl" else "source_symbol"
     decisions = edges.loc[edges[lookup].isin(axis)].copy().reset_index(drop=True)
+    if feature_type == "symbol" and decisions.groupby("source_symbol").source_id.nunique().gt(1).any():
+        raise ValueError("Source symbols are not unique stable IDs; use Ensembl features")
     decisions["input_feature"] = decisions[lookup]
     decisions["input_column"] = axis.get_indexer(decisions[lookup])
     decisions["selected"] = False

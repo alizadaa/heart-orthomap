@@ -8,8 +8,8 @@ import unittest
 
 from heart_orthomap.atac import run_atac, digest
 from heart_orthomap.cli import main
-from heart_orthomap.epo import main as convert
-from heart_orthomap.peak_alignment import Block, Placement, metrics, project
+from heart_orthomap.epo import convert as convert_responses, main as convert
+from heart_orthomap.peak_alignment import Block, Index, Placement, metrics, project
 
 
 class Comparisons(unittest.TestCase):
@@ -146,6 +146,24 @@ class Comparisons(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "EPO"):
                 run_atac(self.root / "epo-plan.json", out)
             self.assertFalse((out / "report.json").exists())
+
+    def test_epo_overlap_preserves_gaps_and_within_response_ambiguity(self):
+        data = json.loads((self.root / "epo.json").read_text())
+        source, target = data[0]["alignments"]
+        source.update(end=25, seq="A" * 15)
+        peak = ("H", 10, 20)
+        for strand in (1, -1):
+            target.update(end=30, strand=strand, seq="AAAAA-----AAAAA")
+            for ambiguous in (False, True):
+                records = [source, target]
+                if ambiguous:
+                    records.append(dict(target, start=22, end=31))
+                rows = [(q, [{"alignments": records}]) for q in (peak, ("H", 13, 25))]
+                result = convert_responses(rows, source_species="toy_human", target_species="toy_mouse",
+                                           source_assembly="toyH", target_assembly="toyM")
+                stream = [(r.map_id, 0, Block(r[:3], r[3:6], r.strand)) for r in result.runs]
+                p = project([peak], stream, Index(result.coverage))[peak]
+                self.assertEqual((p.status, p.bp), ("ambiguous", 0) if ambiguous else ("mapped", 5))
 
     def test_opposite_strands_and_ambiguity(self):
         x, y = ("X", 0, 50), ("Y", 10, 60)

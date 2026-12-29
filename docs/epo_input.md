@@ -24,6 +24,36 @@ The [toy JSON](../examples/atac/epo.json) has a single H:10-50 BED0 query.
 Only that peak is supported. The five others are unqueried, not source-only.
 The [EPO plan](../examples/atac/epo-plan.json) names the two converter outputs.
 
+## Real alignment check
+
+This small example uses the original mammalian EPO display settings and
+an Ensembl 116 test window. It is not a heart peak conservation result.
+Check the release and assemblies first; stop on changes. In our check they
+were GRCh38 and GRCm39. The service may omit assembly labels, so only allow
+unlabelled records after verifying those metadata. Archive all four responses.
+
+```bash
+curl -fsSL 'https://rest.ensembl.org/info/data?content-type=application/json' -o release.json
+curl -fsSL 'https://rest.ensembl.org/info/assembly/homo_sapiens?content-type=application/json' -o human.json
+curl -fsSL 'https://rest.ensembl.org/info/assembly/mus_musculus?content-type=application/json' -o mouse.json
+python -c 'import json; print(json.load(open("release.json"))["releases"], *[json.load(open(p+".json"))["assembly_name"] for p in ("human","mouse")])'
+```
+
+```bash
+curl -fsSL 'https://rest.ensembl.org/alignment/region/homo_sapiens/8:55591338..55592366:1?method=EPO;species_set_group=mammals;display_species_set=homo_sapiens;display_species_set=mus_musculus;content-type=application/json' -o check-epo.json
+python -m heart_orthomap.epo --input check-epo.json --query 8 55591337 55592366 --source-species homo_sapiens --source-assembly GRCh38 --target-species mus_musculus --target-assembly GRCm39 --allow-unlabelled-assemblies --out check-runs.tsv --coverage-out check-queries.bed
+python -c 'import hashlib, pathlib; print(hashlib.sha256(pathlib.Path("check-runs.tsv").read_bytes()).hexdigest())'
+```
+
+The human BED interval is 8:55591337-55592366. Expected 19 runs and 474
+paired bp to mouse chromosome 1, reverse strand. Check the runs TSV SHA-256
+`9a13386ad53138714a26e18421bcacace1b9622c9be1110b5c5807e7f7496865`.
+The example response SHA-256 was
+`ab9bc18c9df5e21c27fcd8c825c95332ff6d81c8fb8b72cf9307861630a62866`;
+JSON serialization can differ. A changed alignment is a new run, not a replay.
+The original focused heart query archive, matched GRCm39 target peaks and
+its exact result counts are not bundled. Do not substitute mm10 peaks.
+
 ## Use real alignments
 
 1. Record the exact Compara release, alignment method and species set,
@@ -64,8 +94,10 @@ source_chrom	source_start	source_end	target_chrom	target_start	target_end	strand
    direction. A single successful query must span the entire source peak.
    Overlapping identical base projections are not counted twice; conflicting
    projections, strands, chromosomes or non-collinear runs are unresolved.
-7. With 0.3.1, overlapping requests that share identical gapped runs are
-   reconciled only if the base projections and gaps agree. The original
+7. After 0.3.1, even overlapping requests without an identical complete run
+   must agree on every shared base's placements and gaps. A contradiction
+   aborts conversion; inspect the original JSON instead of combining results.
+   Reconvert old overlapping requests before reusing them. The original
    query boundaries remain separate. Every run must be contained in a
    successful query, and each query must contain a run. An empty runs file
    or inconsistent coverage fails the comparison, not a no-alignment call.

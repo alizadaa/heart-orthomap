@@ -1,5 +1,7 @@
 # Heart Multiome: native peak sharing
 
+[Reconstruct this table](../HEART_REPLAY.md) | [Start a new alignment run](../HEART_BEDS.md)
+
 [Plot data](atac_heart.tsv) | [Workflow](../ATAC.md) |
 [Oxford catalogue and downloads](https://datashare.molbiol.ox.ac.uk/public/project/rileylab/aalizada/epicardial-synteny-browser/peak-exports.html#mouseOriginConservationDownloads)
 
